@@ -37,6 +37,32 @@ describe('contextual PXI actions', () => {
     expect(action!.prompt).toContain('single-sentence code summary');
   });
 
+  it('resolves the read-only evaluator actions with a project context', () => {
+    const evaluator = {
+      id: 'instance-1',
+      projectId: 'UHJvamVjdDox',
+      evaluatorId: 'UHJvamVjdEV2YWx1YXRvcjox',
+      evaluatorName: 'toxicity',
+    };
+
+    const diagnose = resolvePxiAction({ ...evaluator, action: 'diagnose-evaluator' });
+    const summarize = resolvePxiAction({ ...evaluator, action: 'summarize-evaluator-results' });
+
+    for (const action of [diagnose, summarize]) {
+      expect(action?.writes).toBe(false);
+      expect(action?.outcome).toBeNull();
+      expect(action?.contexts).toEqual([{ type: 'project', projectNodeId: 'UHJvamVjdDox' }]);
+      expect(action?.prompt).toContain('`UHJvamVjdEV2YWx1YXRvcjox`');
+      expect(action?.prompt).toContain('Do not run any mutation');
+    }
+
+    expect(diagnose?.prompt).toContain('lastError');
+    expect(summarize?.prompt).toContain('distribution');
+    expect(
+      resolvePxiAction({ ...evaluator, action: 'diagnose-evaluator', evaluatorId: ' ' }),
+    ).toBeNull();
+  });
+
   it('rejects unknown actions and incomplete parameters', () => {
     expect(resolvePxiAction({ action: 'summarize-project' })).toBeNull();
     expect(resolvePxiAction({ ...params, sessionNodeId: undefined })).toBeNull();

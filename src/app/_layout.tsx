@@ -16,6 +16,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { featureFlags } from 'react-native-screens';
 
 import { PxiPaneShell } from '@/components/duo/pxi-shell';
+import { CostAlertMonitor } from '@/components/evaluators/cost-alert-monitor';
 import { DuoSheetPlacement } from '@/components/duo/sheet-placement';
 import { SplitStack } from '@/components/duo/split-stack';
 import { Colors } from '@/constants/theme';
@@ -91,6 +92,7 @@ export default function RootLayout() {
       <QueryClientProvider client={queryClient}>
         <ReachabilityMonitor />
         <OutboxReplayer />
+        <CostAlertMonitor />
         <ThemeProvider value={resolvedScheme === 'dark' ? DarkTheme : DefaultTheme}>
           <StatusBar style={resolvedScheme === 'dark' ? 'light' : 'dark'} />
           <NativeMetricsProvider>
@@ -169,6 +171,14 @@ function AppNavigator({ columns, dark }: { columns: boolean; dark: boolean }) {
     {
       name: 'instances/[id]/projects/[projectId]/sessions/[sessionId]',
       options: { ...contentScreen, title: 'Session' },
+    },
+    {
+      name: 'instances/[id]/projects/[projectId]/evaluators/[evaluatorId]',
+      options: { ...contentScreen, title: 'Evaluator' },
+    },
+    {
+      name: 'instances/[id]/projects/[projectId]/evaluators/cost-alert',
+      options: { ...formSheet(0.72), title: 'Cost alert' },
     },
     {
       name: 'instances/[id]/projects/[projectId]/filter',

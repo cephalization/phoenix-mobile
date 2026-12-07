@@ -40,6 +40,9 @@ const action: ResolvedPxiAction = {
   contexts: [{ type: 'session', projectNodeId: 'proj', sessionNodeId: 'sess' }],
   minimumVersion: [17, 25, 0],
   capability: 'PXI session investigation',
+  writes: true,
+  outcome: 'notes saved',
+  footnote: { running: 'running', settled: 'settled' },
 };
 
 const instance: PhoenixInstance = {

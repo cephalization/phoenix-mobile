@@ -2,6 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { ProjectEvaluators } from '@/components/evaluators/project-evaluators';
 import { ProjectOverview } from '@/components/overview/project-overview';
 import { ProjectSessions } from '@/components/sessions/project-sessions';
 import type { SessionQueueFilter } from '@/components/sessions/session-detail';
@@ -11,7 +12,7 @@ import { useMetricsSupported } from '@/hooks/use-phoenix-metrics';
 import { useInstanceStore } from '@/store/instances';
 
 /**
- * A project: its overview, traces, or sessions. The views are one page, so
+ * A project: its overview, traces, sessions, or evaluators. The views are one page, so
  * the segmented control changes the `view` parameter in place instead of
  * pushing or replacing a route. A view stays mounted once shown and the
  * others are only hidden, so switching back neither reloads nor reflows it.
@@ -37,7 +38,7 @@ export default function ProjectScreen() {
   const metrics = useMetricsSupported(instance);
 
   const shown: ProjectView =
-    view === 'sessions' || view === 'traces'
+    view === 'sessions' || view === 'traces' || view === 'evals'
       ? view
       : view === undefined && (query || from)
         ? 'traces'
@@ -78,6 +79,11 @@ export default function ProjectScreen() {
             id={id}
             projectId={projectId}
           />
+        </View>
+      ) : null}
+      {visited.has('evals') ? (
+        <View style={[styles.screen, shown !== 'evals' && styles.hidden]}>
+          <ProjectEvaluators active={shown === 'evals'} id={id} projectId={projectId} />
         </View>
       ) : null}
     </View>

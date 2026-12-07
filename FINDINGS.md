@@ -13,6 +13,44 @@ This is the project's living technical memory. Record discoveries that would oth
 
 ## Active Constraints
 
+### 2026-12-07 - Project Figures Load In Small Independent Batches
+
+- Status: active
+- Area: `src/features/metrics/api.ts`, `src/app/index.tsx`, `src/features/metrics/project-sort.ts`
+- The projects list's health request (several span aggregates per project) answered on a seeded local server but never on real hosted instances: 20 projects per request with a 20-second limit, and one failed batch rejected the whole list, so the figures strip silently never appeared. It now sends 8 projects per request with a 45-second limit, keeps the batches that answer, and reports a total failure in the strip's place.
+- Evaluator cost per project is its own request (`fetchProjectsEvaluationCost`) and is joined in by the screen, so a slow evaluation aggregate cannot take the other figures with it.
+- The strip, its loading state (dashes), and its error state share one height, and a row keeps its second line while figures load. Do not gate a control on the figures having loaded: Sort was invisible on those instances for exactly that reason. Without figures it offers only the name orders.
+- A changed shape of persisted query data needs `OfflineCacheSchemaVersion` bumped; the old shape crashed the Evals tab after an update. It is at 3.
+- Verify list-level aggregates against an instance with real traffic, not only seeded data.
+
+### 2026-12-07 - Evaluator Cost Alerts Are Local Notifications Checked By The App
+
+- Status: active
+- Area: `src/features/evaluators/cost-alert*.ts`, `src/store/evaluator-cost-alerts.ts`, `src/components/evaluators/cost-alert-monitor.tsx`, `app.json`
+- Phoenix has no alerting for project evaluators, so a cost alert is a preference on the device: the app reads `ProjectEvaluator.costSummary` from the start of the local calendar day, Monday-based week, or month, and raises a local notification once per period. Nothing is registered with APNs or FCM; `expo-notifications` is configured with `enableRemoteNotifications: false`, so no push entitlement is needed.
+- The check runs when the app becomes active, every 15 minutes while open, and from an `expo-background-task` task that is registered only while an alert exists. The OS decides when that task runs, it stops after a force-quit, and it does not run on the iOS simulator, so alerts are best effort while the app is closed. Do not describe them as real-time.
+- `costSummary` is null for code evaluators and for evaluators with tracing off, and it is `0` when the server has no price for the model (Phoenix prices from the model name the response reports, not the requested one). Such an alert never fires; the sheet says so.
+- The modules are native: a dev client built before they were added fails at import with `Cannot find native module 'ExpoPushTokenManager'`. Rebuild it.
+- A notification's `data.url` is opened only when `isCostAlertUrl` accepts it.
+- PXI's evaluator actions (`diagnose-evaluator`, `summarize-evaluator-results`) are read-only: `ResolvedPxiAction.writes` is false, so a Viewer may run them, and they send a `project` context.
+
+### 2026-12-07 - Project Evaluators Read GraphQL And Patch Settings Over REST
+
+**Status:** Decision
+**Area:** projects, evaluators, offline, compatibility
+
+Phoenix's project evaluators ("online evals", shipping in Phoenix 23 from the `version-online-evals` branch) run code, decision, LLM, or built-in evaluators over a project's live spans, traces, or sessions and write annotations. The project's **Evals** view and the evaluator page read them in three GraphQL requests (`src/features/evaluators/api.ts`): settings, run state, queue, and binned activity (`projectEvaluators(projectId:)`, `Project.evaluationQueue`, `Project.evaluationActivity`); scores (`annotationScoreMetrics`), kept separate because Phoenix's own page defers that aggregate; and one evaluator's lag, load, cost, and `distribution`. Settings change through REST `PATCH /v1/project_evaluators/{id}` (`enabled`, `sampling_rate`, `tracing_enabled`), the write path Phoenix's UI and CLI share, as the outbox kind `patchProjectEvaluator`. Clearing a queue is a GraphQL mutation and is never queued offline.
+
+Measured on a local server built from the branch (it reports 22.0.1) with code and decision evaluators: all three queries answered in under 50 ms; REST evaluator ids are the GraphQL node ids; an out-of-range patch returns a 422 problem-details body; scores are not always 0–1 (a decision scale averaged 1.94 of 3, a code evaluator 22); `distribution.evaluatedCount` counts annotated targets by trace start time, so it differs from the completions `failureSummary` counts; and `trace_annotations['<name>'].label == '<label>'` on the REST trace list finds what a trace evaluator labelled.
+
+**Implication:**
+
+- Support is asked of the schema (`evaluationQueue { status }`; "Cannot query field" means no), not read from the version, because branch builds report the version before the feature.
+- Keep scores a separate query so the list never waits on them.
+- A status word comes from `describeEvaluatorStatus`; the server derives the state and the app only words it.
+- Only trace evaluators link a result to the Traces view: span and session annotations have no keyed trace filter.
+- The simulator has no tap tooling (no `Simulator.app`, `idb`, or `cliclick`); screens were reached with a temporary `Redirect` in `src/app/index.tsx`, removed afterwards.
+
 ### 2026-11-12 - PXI Has One Place In An Expanded Split: The Detail Column's Bar
 
 **Status:** Decision

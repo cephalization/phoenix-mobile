@@ -1,5 +1,5 @@
 import { router, Stack, useNavigation } from 'expo-router';
-import { use, useEffect, useState } from 'react';
+import { type ReactNode, use, useEffect, useState } from 'react';
 import {
   Platform,
   Pressable,
@@ -27,6 +27,7 @@ import { niceMaximum } from '@/components/ui/charts/scale';
 import { ScrubSurface } from '@/components/ui/charts/scrub-surface';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ListRow, RowInset } from '@/components/ui/list-row';
+import { useProjectEvaluators } from '@/hooks/use-phoenix-evaluators';
 import { SectionHeader } from '@/components/ui/section-header';
 import { type Stat, StatStrip } from '@/components/ui/stat-strip';
 import { AppFonts, SurfaceContext, Type, useAppColors } from '@/constants/theme';
@@ -196,6 +197,7 @@ export function ProjectOverview({
     ) : (
       <OverviewCharts
         data={data}
+        evaluatorCost={<EvaluatorCostRow id={id} projectId={projectId} window={window} />}
         layout={inSidebar ? 'sidebar' : 'page'}
         onOpenBin={openBin}
         onSelect={setSelected}
@@ -257,6 +259,50 @@ export function ProjectOverview({
 }
 
 /** The Traces view's parameters for one bin, or null outside the window. */
+/**
+ * What the project's evaluators cost in the window, apart from the project's
+ * own cost above it: evaluator runs are traced to their own projects. Opens
+ * Evals. Absent on a server without project evaluators, and when none ran.
+ */
+function EvaluatorCostRow({
+  id,
+  projectId,
+  window,
+}: {
+  id: string;
+  projectId: string;
+  window: MetricsWindow;
+}) {
+  const navigation = useNavigation<NavigationProp<ParamListBase>>();
+
+  const instance = useInstanceStore((state) =>
+    state.instances.find((candidate) => candidate.id === id),
+  );
+
+  const evaluators = useProjectEvaluators(instance, projectId, window);
+  const data = evaluators.data;
+
+  if (!data || data.evaluators.length === 0) return null;
+
+  const running = data.evaluators.filter((evaluator) => evaluator.enabled).length;
+  const evaluated = `${formatCompactNumber(data.evaluated)} evaluated`;
+
+  return (
+    <ListRow
+      accessibilityHint="Opens this project’s evaluators"
+      meta={data.cost === null ? '—' : formatCost(data.cost)}
+      onPress={() => navigation.setParams({ view: 'evals' })}
+      subtitle={
+        data.cost === null
+          ? `${evaluated} · none priced`
+          : `${evaluated} by ${running} ${running === 1 ? 'evaluator' : 'evaluators'}${data.costExcludesUntraced ? ' · traced only' : ''}`
+      }
+      title="Evaluator cost"
+      variant="flat"
+    />
+  );
+}
+
 function binParams(window: MetricsWindow, index: number, errorsOnly: boolean) {
   const start = window.bins[index];
 
@@ -278,6 +324,7 @@ function binParams(window: MetricsWindow, index: number, errorsOnly: boolean) {
  */
 function OverviewCharts({
   data,
+  evaluatorCost,
   layout,
   onOpenBin,
   onSelect,
@@ -286,6 +333,8 @@ function OverviewCharts({
   window,
 }: {
   data: Overview;
+  /** What the project's evaluators cost, shown under the project's own figures. */
+  evaluatorCost: ReactNode;
   layout: 'page' | 'sidebar';
   rangeLabel: string;
   selected: number | null;
@@ -347,6 +396,7 @@ function OverviewCharts({
   return (
     <View>
       <StatStrip stats={stats} />
+      {evaluatorCost}
       {/* Beside the board, the readout lives with the charts in the detail column. */}
       {layout === 'page' ? (
         <Readout

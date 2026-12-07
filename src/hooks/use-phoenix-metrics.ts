@@ -1,8 +1,14 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
-import { fetchProjectOverview, fetchProjectsHealth, MetricsMinimum } from '@/features/metrics/api';
+import {
+  fetchProjectOverview,
+  fetchProjectsEvaluationCost,
+  fetchProjectsHealth,
+  MetricsMinimum,
+} from '@/features/metrics/api';
 import type { MetricsWindow } from '@/features/metrics/window';
 import { phoenixQueryKeys, usePhoenixVersionAtLeast } from '@/hooks/use-phoenix-data';
+import { useEvaluatorsSupported } from '@/hooks/use-phoenix-evaluators';
 import type { PhoenixInstance } from '@/types/instance';
 
 export const metricsQueryKeys = {
@@ -59,6 +65,30 @@ export function useProjectsHealth(
 
       // An array, not a Map: the offline cache stores query data as JSON.
       return fetchProjectsHealth(instance, projectIds, window, signal);
+    },
+    enabled: Boolean(instance) && supported === true && projectIds.length > 0,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Each listed project's evaluator cost, on servers with project evaluators. */
+export function useProjectsEvaluationCost(
+  instance: PhoenixInstance | undefined,
+  projectIds: readonly string[],
+  window: MetricsWindow,
+) {
+  const supported = useEvaluatorsSupported(instance);
+
+  return useQuery({
+    queryKey: [
+      ...metricsQueryKeys.health(instance?.id ?? 'missing', window),
+      'evaluation-cost',
+      projectIds.join(','),
+    ],
+    queryFn: async ({ signal }) => {
+      if (!instance) throw new Error('Phoenix instance not found.');
+
+      return fetchProjectsEvaluationCost(instance, projectIds, window, signal);
     },
     enabled: Boolean(instance) && supported === true && projectIds.length > 0,
     placeholderData: keepPreviousData,

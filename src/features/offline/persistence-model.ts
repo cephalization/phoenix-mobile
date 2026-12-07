@@ -14,7 +14,7 @@ import {
  * Bump when the shape of any persisted Phoenix query result changes, so an
  * update discards entries the new code cannot read.
  */
-export const OfflineCacheSchemaVersion = 1;
+export const OfflineCacheSchemaVersion = 3;
 
 export const OfflineCacheBuster = `schema-${OfflineCacheSchemaVersion}`;
 

@@ -25,7 +25,15 @@ function health(
   previous: ProjectHealth['previous'] = { traces: 0, errors: 0, p95: null },
   p95: number | null = null,
 ): ProjectHealth {
-  return { projectId: 'p', status, p95, cost: null, previous };
+  return {
+    projectId: 'p',
+    status,
+    p95,
+    cost: null,
+    evaluationCost: null,
+    lastActiveAt: null,
+    previous,
+  };
 }
 
 describe('metrics window', () => {

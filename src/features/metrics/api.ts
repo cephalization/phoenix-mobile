@@ -1,3 +1,4 @@
+import { isJsonNumber, isJsonObject } from '@/lib/json';
 import { phoenixGraphQL } from '@/lib/phoenix-graphql';
 import type { PhoenixInstance } from '@/types/instance';
 
@@ -65,10 +66,17 @@ const HEALTH_FIELDS = `
   p95: latencyMsQuantile(probability: 0.95, timeRange: $range)
   previousP95: latencyMsQuantile(probability: 0.95, timeRange: $previous)
   costSummary(timeRange: $range) { total { cost } }
+  endTime
 `;
 
-/** Projects per health request; each brings several aggregates, so batches stay small. */
-const HEALTH_BATCH_SIZE = 20;
+/**
+ * Projects per health request. Each project brings several aggregates over
+ * its spans, and a server with real traffic takes seconds per project, so a
+ * batch stays small enough to answer inside the timeout.
+ */
+const HEALTH_BATCH_SIZE = 8;
+
+const HEALTH_TIMEOUT_MS = 45_000;
 
 export async function fetchProjectOverview(
   instance: PhoenixInstance,
@@ -98,7 +106,9 @@ export async function fetchProjectsHealth(
     batches.push(projectIds.slice(index, index + HEALTH_BATCH_SIZE));
   }
 
-  const results = await Promise.all(
+  // Batches stand alone: one slow or failing batch leaves its projects
+  // without figures instead of emptying the whole list.
+  const settled = await Promise.allSettled(
     batches.map(async (ids) => {
       const declarations = ids.map((_, index) => `$p${index}: ID!`).join(', ');
 
@@ -115,13 +125,80 @@ export async function fetchProjectsHealth(
         ...Object.fromEntries(ids.map((id, index) => [`p${index}`, id])),
       };
 
-      const data = await phoenixGraphQL(instance, query, { signal, timeoutMs: 20_000, variables });
+      const data = await phoenixGraphQL(instance, query, {
+        signal,
+        timeoutMs: HEALTH_TIMEOUT_MS,
+        variables,
+      });
 
       return ids.map((id, index) => parseProjectHealth(id, data[`p${index}`] ?? null, window));
     }),
   );
 
-  return results.flat();
+  const loaded = settled.flatMap((result) => (result.status === 'fulfilled' ? result.value : []));
+  const failure = settled.find((result) => result.status === 'rejected');
+
+  // Nothing loaded at all is a failure the list reports; a partial answer is shown.
+  if (loaded.length === 0 && failure) throw failure.reason;
+
+  return loaded;
+}
+
+/**
+ * What each listed project's evaluators cost in the window, by project id;
+ * absent where none was measured. Its own request, apart from health: the
+ * aggregate can be slow on a busy server, and the list must not wait on it or
+ * lose its figures when it fails. The server must have project evaluators.
+ */
+export async function fetchProjectsEvaluationCost(
+  instance: PhoenixInstance,
+  projectIds: readonly string[],
+  window: MetricsWindow,
+  signal?: AbortSignal,
+): Promise<Record<string, number>> {
+  const batches: string[][] = [];
+
+  for (let index = 0; index < projectIds.length; index += HEALTH_BATCH_SIZE) {
+    batches.push(projectIds.slice(index, index + HEALTH_BATCH_SIZE));
+  }
+
+  const { range } = windowVariables(window);
+
+  const results = await Promise.all(
+    batches.map(async (ids) => {
+      const declarations = ids.map((_, index) => `$p${index}: ID!`).join(', ');
+
+      const selections = ids
+        .map(
+          (_, index) =>
+            `p${index}: node(id: $p${index}) { ... on Project { evaluationActivity(timeRange: $range) { cost } } }`,
+        )
+        .join('\n');
+
+      const data = await phoenixGraphQL(
+        instance,
+        `query ProjectsEvaluationCostQuery($range: TimeRange!, ${declarations}) { ${selections} }`,
+        {
+          signal,
+          timeoutMs: 45_000,
+          variables: { range, ...Object.fromEntries(ids.map((id, index) => [`p${index}`, id])) },
+        },
+      );
+
+      return ids.flatMap((id, index): [string, number][] => {
+        const node = data[`p${index}`];
+
+        const activity =
+          isJsonObject(node) && isJsonObject(node.evaluationActivity)
+            ? node.evaluationActivity
+            : null;
+
+        return activity && isJsonNumber(activity.cost) ? [[id, activity.cost]] : [];
+      });
+    }),
+  );
+
+  return Object.fromEntries(results.flat());
 }
 
 function windowVariables(window: MetricsWindow) {

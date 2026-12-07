@@ -42,6 +42,13 @@ export type ProjectHealth = {
   status: StatusBin[];
   p95: number | null;
   cost: number | null;
+  /**
+   * What the project's evaluators cost in the window; null when unmeasured or
+   * unsupported. Read by its own request and joined in by the projects list.
+   */
+  evaluationCost: number | null;
+  /** When the project's latest span ended; null for a project with no traces. */
+  lastActiveAt: string | null;
   previous: { traces: number; errors: number; p95: number | null };
 };
 
@@ -95,6 +102,8 @@ export function parseProjectHealth(
       status: window.bins.map(() => ({ ok: 0, errors: 0 })),
       p95: null,
       cost: null,
+      evaluationCost: null,
+      lastActiveAt: null,
       previous: { traces: 0, errors: 0, p95: null },
     };
   }
@@ -104,6 +113,8 @@ export function parseProjectHealth(
     status: statusBins(node.status, window),
     p95: numberOrNull(node.p95),
     cost: costTotal(node.costSummary).cost,
+    evaluationCost: null,
+    lastActiveAt: isJsonString(node.endTime) ? node.endTime : null,
     previous: { ...statusTotals(node.previousStatus), p95: numberOrNull(node.previousP95) },
   };
 }

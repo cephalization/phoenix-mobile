@@ -6,11 +6,12 @@ import { RowInset } from '@/components/ui/list-row';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { AppFonts, Type, useAppColors } from '@/constants/theme';
 import { useDuoLayout } from '@/features/duo/layout';
+import { useEvaluatorsSupported } from '@/hooks/use-phoenix-evaluators';
 import { useMetricsSupported } from '@/hooks/use-phoenix-metrics';
 import { haptics } from '@/lib/haptics';
 import { useInstanceStore } from '@/store/instances';
 
-export type ProjectView = 'overview' | 'traces' | 'sessions';
+export type ProjectView = 'overview' | 'traces' | 'sessions' | 'evals';
 
 const Views = [
   { label: 'Overview', value: 'overview' },
@@ -18,12 +19,16 @@ const Views = [
   { label: 'Sessions', value: 'sessions' },
 ] as const satisfies readonly { label: string; value: ProjectView }[];
 
-const ListViews = Views.filter((view) => view.value !== 'overview');
+const EvalsView = { label: 'Evals', value: 'evals' } as const satisfies {
+  label: string;
+  value: ProjectView;
+};
 
 /**
- * Overview, Traces, and Sessions are one place: the control changes the
- * project route's `view` parameter in place, so nothing is pushed and Back
- * leaves the project. A server without project metrics has no Overview.
+ * Overview, Traces, Sessions, and Evals are one place: the control changes
+ * the project route's `view` parameter in place, so nothing is pushed and Back
+ * leaves the project. A server without project metrics has no Overview, and
+ * one without project evaluators has no Evals.
  * Choosing a view drops a time window or filter another view handed over.
  * Beside a vertical system bar the navigation bar has no title, so the
  * project's name leads the list.
@@ -41,6 +46,13 @@ export function ProjectViewPicker({
   const { id } = useLocalSearchParams<{ id: string }>();
   const instance = useInstanceStore((state) => state.instances.find((entry) => entry.id === id));
   const overview = useMetricsSupported(instance) !== false;
+  // Evals joins once the server says it has project evaluators, so the control never loses a segment.
+  const evals = useEvaluatorsSupported(instance) === true || value === 'evals';
+
+  const options = [
+    ...Views.filter((view) => overview || view.value !== 'overview'),
+    ...(evals ? [EvalsView] : []),
+  ];
 
   return (
     <View style={styles.picker}>
@@ -65,7 +77,7 @@ export function ProjectViewPicker({
             view: next,
           })
         }
-        options={overview ? Views : ListViews}
+        options={options}
         value={value}
       />
     </View>

@@ -58,6 +58,13 @@
       "expo-image",
       "expo-status-bar",
       "expo-web-browser",
+      "expo-background-task",
+      [
+        "expo-notifications",
+        {
+          "enableRemoteNotifications": false
+        }
+      ],
       "./plugins/with-pxi-glyph"
     ],
     "experiments": {

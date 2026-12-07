@@ -55,7 +55,7 @@ Rows use `MiniBars` for a project's last day of traffic (errors on top in `dange
 ## Navigation
 
 - **Root:** the projects list for the active instance, read as a health list: a strip of the instance's last 24 hours (traces, error rate, cost, active projects), a **Needs attention** section for projects whose errors spiked, traffic stopped, or p95 slowed (rules in `src/features/metrics/health.ts`), and a 24-hour pulse on every row. The title is a native menu that switches instance, adds one, or opens Connections (`src/app/instances/index.tsx`). Connections holds the active instance's version, status, sign-in, and Remove.
-- **Project:** one route, `projects/[projectId]`, showing its Overview, Traces, or Sessions by the `view` parameter. Overview leads unless a link asks for traces (a `query` filter or a time window) or the server predates project metrics (Phoenix 11.11). In an expanded split (the open iPhone Duo, iPad) the Overview divides: the sidebar keeps the figures and lists, including the hours with errors as rows that select their hour, and the empty detail column draws the charts (`ProjectOverviewBoard`) with the readout; both share one range and selection through `useOverviewStore`. A chart bin opens Traces with `from`, `to`, and `show=errors`; the window replaces the range under a "Whole range" bar until it is cleared or another range is chosen. The segmented control sets the parameter on the project's own navigation, so nothing is pushed; in split columns that also clears the detail column (`clearDetailAbove`), because a selection belongs to the list that made it. Each list stays mounted once shown and the other is hidden, so switching back neither reloads nor reflows, and only the visible list sets the bar items.
+- **Project:** one route, `projects/[projectId]`, showing its Overview, Traces, Sessions, or Evals by the `view` parameter. Evals appears once the server says it has project evaluators: a strip of evaluated, failed, queued, and cost, the completions chart, and the evaluators with problems first. A row opens the evaluator in the detail column: its score trend, results, queue, and the settings safe to change from a phone (on or off, tracing, sampling). Overview leads unless a link asks for traces (a `query` filter or a time window) or the server predates project metrics (Phoenix 11.11). In an expanded split (the open iPhone Duo, iPad) the Overview divides: the sidebar keeps the figures and lists, including the hours with errors as rows that select their hour, and the empty detail column draws the charts (`ProjectOverviewBoard`) with the readout; both share one range and selection through `useOverviewStore`. A chart bin opens Traces with `from`, `to`, and `show=errors`; the window replaces the range under a "Whole range" bar until it is cleared or another range is chosen. The segmented control sets the parameter on the project's own navigation, so nothing is pushed; in split columns that also clears the detail column (`clearDetailAbove`), because a selection belongs to the list that made it. Each list stays mounted once shown and the other is hidden, so switching back neither reloads nor reflows, and only the visible list sets the bar items.
 - **Detail column:** a trace, a session, or a page drilled into from one. List rows open details with `selectDetail(href)`. Pushing from a detail page drills deeper.
 - **Filtering traces:** a search-field-shaped row in the Traces list opens the Filter traces sheet (Expression with suggestions, recents, and field completions; Ask for plain English). The active expression shows in mono with a clear button, and the section header reads "Filtered · …". It is an in-content field, not a bar item, because it holds text.
 - **Rows say what was asked.** As T3 Code lists a thread by its prompt, a trace row is titled by its root span's input (`inputExcerpt` in `src/features/traces/excerpt.ts`) and a session row by its first trace's input (`usePhoenixTraceOpeners`); the span name or ID is the fallback. Only an error earns a status symbol, so a healthy list stays quiet.
@@ -65,16 +65,18 @@ Rows use `MiniBars` for a project's last day of traffic (errors on top in `dange
 
 Build items with `barButton`, and menus with `barMenu`, from `src/components/duo/column-header.tsx`. Every item needs an SF Symbol, a label (shown in the overflow menu), and a `visibilityPriority`. Trailing items stack from the far end, so **the last item sits at the top of a vertical bar**: put PXI last. Fold rarely used actions into a `More` menu (`ellipsis.circle`, `visibilityPriority: 'low'`). In an expanded split (the open Duo, iPad), PXI lives only in the detail column's bar, including while nothing is selected; the sidebar's bar keeps the list's own controls. Screens still add PXI to their items, and the split drops it from sidebar bars by its `PxiBarItemId` identifier. A filter menu's icon switches to its `.fill` variant when the view differs from the default. Android keeps pressables.
 
-| Screen                 | Items (first to last)                                    |
-| ---------------------- | -------------------------------------------------------- |
-| Projects               | Settings, PXI                                            |
-| Overview               | Time range, PXI                                          |
-| Traces                 | Range, streaming, and Show menu, PXI                     |
-| Sessions               | Review filter menu, review queue settings, PXI           |
-| Trace                  | More (copy trace or span ID, open in Phoenix), PXI       |
-| Session                | More (copy session ID), Add to dataset, Investigate, PXI |
-| PXI sheet (closed Duo) | History, New Chat, Done                                  |
-| Sheets                 | Done (`checkmark`, `variant: 'done'`, high priority)     |
+| Screen                 | Items (first to last)                                                                                          |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Projects               | Sort, Settings, PXI                                                                                            |
+| Overview               | Time range, PXI                                                                                                |
+| Traces                 | Range, streaming, and Show menu, PXI                                                                           |
+| Sessions               | Review filter menu, review queue settings, PXI                                                                 |
+| Evals                  | More (clear queued evaluations), Time range, PXI                                                               |
+| Evaluator              | More (ask PXI why it’s failing, ask PXI to summarize results, evaluator traces, clear queued evaluations), PXI |
+| Trace                  | More (copy trace or span ID, open in Phoenix), PXI                                                             |
+| Session                | More (copy session ID), Add to dataset, Investigate, PXI                                                       |
+| PXI sheet (closed Duo) | History, New Chat, Done                                                                                        |
+| Sheets                 | Done (`checkmark`, `variant: 'done'`, high priority)                                                           |
 
 ## Offline
 

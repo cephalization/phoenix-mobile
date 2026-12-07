@@ -27,7 +27,7 @@ Current product boundaries:
 
 - Multiple Phoenix instances can be stored locally.
 - Connections without authentication and Phoenix OAuth 2 connections are supported.
-- Phoenix server state covers the server version, projects, traces, sessions, project metrics, and PXI sessions.
+- Phoenix server state covers the server version, projects, traces, sessions, project metrics, project evaluators, and PXI sessions.
 - iOS is first-class and Android is best effort. Web is not supported.
 
 ## Technology
@@ -39,6 +39,7 @@ Current product boundaries:
 - Zustand and AsyncStorage for persisted non-secret client state
 - `@ronradtke/react-native-markdown-display` for streaming-safe native Markdown output
 - Expo SecureStore for future credentials and tokens
+- Expo Notifications (local only), Background Task, and Task Manager for on-device evaluator cost alerts
 - React Hook Form and Zod for forms and validation
 - Reanimated 4, Gesture Handler, and Expo Haptics for interaction
 - Geist typography and Phoenix design tokens
@@ -63,6 +64,7 @@ src/store/                Persisted local state
 src/types/                Domain models
 src/test/                 Shared test helpers
 src/features/duo/         iPhone Duo layout model and split-column routing
+src/features/evaluators/  Project evaluators: model, requests, status, and on-device cost alerts
 src/features/offline/     Reachability, offline query persistence, and the write outbox
 modules/duo-native/       Local Expo module: layout metrics and trailing sheets
 modules/on-device-llm/    Local Expo module: Apple Foundation Models for natural-language filters

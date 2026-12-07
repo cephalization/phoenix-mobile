@@ -1,19 +1,20 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router, Stack } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useState } from 'react';
+import { use, useState } from 'react';
 import {
   Platform,
   Pressable,
   RefreshControl,
   SectionList,
   StyleSheet,
+  Text,
   TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { barButton } from '@/components/duo/column-header';
+import { barButton, barMenu } from '@/components/duo/column-header';
 import { CachedDataNotice } from '@/components/offline/cached-data-notice';
 import { isDeviceOffline, isUnavailableOffline } from '@/components/offline/offline-state';
 import { NotSavedOfflineGlyph } from '@/components/offline/not-saved-offline-glyph';
@@ -21,12 +22,13 @@ import { OfflineUnavailable } from '@/components/offline/offline-unavailable';
 import { InstanceTitleButton, useInstanceSwitcherItem } from '@/components/instance-switcher';
 import { PhoenixLogo } from '@/components/phoenix-logo';
 import { PxiHeaderButton, usePxiHeaderOptions } from '@/components/pxi-header-button';
+import { InlineChoice } from '@/components/traces/project-list-header';
 import { MiniBars } from '@/components/ui/charts/bars';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ListRow, RowInset } from '@/components/ui/list-row';
 import { SectionHeader } from '@/components/ui/section-header';
 import { StatStrip } from '@/components/ui/stat-strip';
-import { Type, useAppColors } from '@/constants/theme';
+import { SurfaceContext, Type, useAppColors } from '@/constants/theme';
 import { runOAuthLogin } from '@/features/auth/login';
 import { useContentColumnStyle } from '@/features/duo/layout';
 import { useInstanceStatus } from '@/features/instances/status';
@@ -39,6 +41,15 @@ import {
   type HealthSignal,
   statusTotals,
 } from '@/features/metrics/health';
+import {
+  availableProjectSorts,
+  type ProjectSort,
+  projectSortFigure,
+  projectSortLabel,
+  projectSortMissing,
+  projectSortShortLabel,
+  sortProjects,
+} from '@/features/metrics/project-sort';
 import { createMetricsWindow, type MetricsWindow } from '@/features/metrics/window';
 import { useSavedOfflineData } from '@/features/offline/persistence';
 import { useInstanceReachability } from '@/features/offline/reachability';
@@ -47,7 +58,12 @@ import {
   type PhoenixProject,
   usePhoenixProjects,
 } from '@/hooks/use-phoenix-data';
-import { useProjectsHealth } from '@/hooks/use-phoenix-metrics';
+import { useEvaluatorsSupported } from '@/hooks/use-phoenix-evaluators';
+import {
+  useMetricsSupported,
+  useProjectsEvaluationCost,
+  useProjectsHealth,
+} from '@/hooks/use-phoenix-metrics';
 import { formatCompactNumber } from '@/lib/format';
 import { haptics } from '@/lib/haptics';
 import { useActiveInstance, useInstanceStore } from '@/store/instances';
@@ -61,6 +77,9 @@ const NoRecents: readonly string[] = [];
  * the title menu, so the sidebar is a list from the first screen; the
  * instance's own details live in the Connections sheet.
  */
+/** Characters of the instance name the sidebar's bar shows before an ellipsis. */
+const SidebarNameLimit = 14;
+
 export default function ProjectsScreen() {
   const colors = useAppColors();
   const hasHydrated = useInstanceStore((state) => state.hasHydrated);
@@ -83,17 +102,42 @@ function InstanceProjects({ instance }: { instance: PhoenixInstance }) {
   const status = useInstanceStatus(instance);
   const offline = useInstanceReachability(instance.id).state === 'offline';
   const saved = useSavedOfflineData(instance.id);
-  const switcher = useInstanceSwitcherItem(instance);
+  // Beside the detail column the bar is 340 points wide: a full instance name
+  // leaves no room for the list's own controls.
+  const inSidebar = use(SurfaceContext) === 'sidebar';
+  const switcher = useInstanceSwitcherItem(instance, inSidebar ? SidebarNameLimit : undefined);
   const pxiHeader = usePxiHeaderOptions(instance);
   const recentIds = useSettingsStore((state) => state.recentProjects[instance.id] ?? NoRecents);
   const noteProjectOpened = useSettingsStore((state) => state.noteProjectOpened);
+  const storedSort = useSettingsStore((state) => state.projectSort);
+  const setProjectSort = useSettingsStore((state) => state.setProjectSort);
+  const hasEvaluators = useEvaluatorsSupported(instance) === true;
   const [query, setQuery] = useState('');
   const [signingIn, setSigningIn] = useState(false);
   const [healthWindow, setHealthWindow] = useState(() => createMetricsWindow('day'));
   const nativeBar = Platform.OS === 'ios';
   const projectIds = (projects.data ?? []).map((project) => project.id);
+  const metricsSupported = useMetricsSupported(instance);
   const health = useProjectsHealth(instance, projectIds, healthWindow);
-  const healthById = new Map((health.data ?? []).map((entry) => [entry.projectId, entry]));
+  const evaluationCost = useProjectsEvaluationCost(instance, projectIds, healthWindow);
+
+  const healthById = new Map(
+    (health.data ?? []).map((entry) => [
+      entry.projectId,
+      { ...entry, evaluationCost: evaluationCost.data?.[entry.projectId] ?? null },
+    ]),
+  );
+
+  // Without the day's figures there is nothing to rank by, so only the name orders remain.
+  const sortOptions: ProjectSort[] =
+    health.data === undefined ? ['attention', 'name'] : availableProjectSorts(hasEvaluators);
+
+  // A stored order this server cannot offer falls back to the grouped list.
+  const sort: ProjectSort = sortOptions.includes(storedSort) ? storedSort : 'attention';
+
+  // Figures are on their way (or failed) for a server that has them and a list that is not empty.
+  const expectsFigures = metricsSupported !== false && projectIds.length > 0;
+  const figuresPending = expectsFigures && health.data === undefined && !health.isError;
 
   const signals = new Map<string, HealthSignal>();
 
@@ -141,7 +185,22 @@ function InstanceProjects({ instance }: { instance: PhoenixInstance }) {
     });
   };
 
-  const sections = projectSections(projects.data ?? [], recentIds, query, signals);
+  const sections = projectSections(
+    projects.data ?? [],
+    recentIds,
+    query,
+    signals,
+    sort,
+    healthById,
+  );
+
+  const changeSort = (next: ProjectSort) => {
+    if (next === sort) return;
+    haptics.selection();
+    setProjectSort(next);
+  };
+
+  const canSort = (projects.data?.length ?? 0) > 1;
 
   const emptyState = isUnavailableOffline(projects, offline) ? (
     <OfflineUnavailable instanceName={instance.name} onRetry={() => void refresh()} />
@@ -206,8 +265,25 @@ function InstanceProjects({ instance }: { instance: PhoenixInstance }) {
             </View>
           )}
           <CachedDataNotice dataUpdatedAt={projects.dataUpdatedAt} instance={instance} />
-          {health.data && health.data.length > 0 ? (
-            <InstancePulse health={health.data} window={healthWindow} />
+          {/* The strip holds its place from the first frame, so the list does
+            not move when the figures arrive or fail to. */}
+          {expectsFigures ? (
+            <InstancePulse
+              error={health.isError ? health.error.message : null}
+              health={health.data}
+              window={healthWindow}
+            />
+          ) : null}
+          {!nativeBar && canSort ? (
+            <InlineChoice
+              label="Sort"
+              onChange={setProjectSort}
+              options={sortOptions.map((option) => ({
+                label: projectSortShortLabel(option),
+                value: option,
+              }))}
+              value={sort}
+            />
           ) : null}
           {(projects.data?.length ?? 0) > 6 ? (
             <View style={[styles.search, { backgroundColor: colors.backgroundSelected }]}>
@@ -245,7 +321,11 @@ function InstanceProjects({ instance }: { instance: PhoenixInstance }) {
         const unsaved = offline && !saved.projectIds.includes(item.id);
         const pulse = healthById.get(item.id);
         const signal = signals.get(item.id);
-        const subtitle = unsaved ? 'Not saved offline' : projectSubtitle(item, pulse, signal);
+
+        const subtitle = unsaved
+          ? 'Not saved offline'
+          : // A row without a description keeps its second line while figures load.
+            (projectSubtitle(item, pulse, signal, sort) ?? (figuresPending ? '\u00a0' : undefined));
 
         return (
           <ListRow
@@ -279,6 +359,25 @@ function InstanceProjects({ instance }: { instance: PhoenixInstance }) {
     />
   );
 
+  const sortMenu = barMenu({
+    type: 'menu',
+    identifier: 'projects-sort',
+    // Kept when a narrow bar has to drop something; Settings goes first.
+    visibilityPriority: 'high',
+    label: 'Sort',
+    accessibilityLabel: `Sort projects, ${projectSortLabel(sort)}`,
+    icon: { type: 'sfSymbol', name: 'arrow.up.arrow.down' },
+    menu: {
+      title: 'Sort by · last 24 hours',
+      items: sortOptions.map((option) => ({
+        type: 'action',
+        label: projectSortLabel(option),
+        state: option === sort ? 'on' : 'off',
+        onPress: () => changeSort(option),
+      })),
+    },
+  });
+
   if (!nativeBar) {
     return (
       <SafeAreaView
@@ -298,9 +397,11 @@ function InstanceProjects({ instance }: { instance: PhoenixInstance }) {
           title: '',
           unstable_headerLeftItems: () => (switcher ? [switcher] : []),
           unstable_headerRightItems: (props) => [
+            ...(canSort ? [sortMenu] : []),
             barButton({
               type: 'button',
               label: 'Settings',
+              visibilityPriority: 'low',
               icon: { type: 'sfSymbol', name: 'gearshape' },
               onPress: () => router.push('/settings'),
             }),
@@ -320,16 +421,19 @@ const SignalOrder: Record<HealthSignal['kind'], number> = { errors: 0, quiet: 1,
 
 /**
  * Projects that need a look first, then recently opened ones, then every
- * project by name. A search collapses them into one filtered list.
+ * project by name; or, with an order chosen, one list ranked by that figure.
+ * A search collapses either into one filtered list.
  */
 function projectSections(
   projects: PhoenixProject[],
   recentIds: readonly string[],
   query: string,
   signals: ReadonlyMap<string, HealthSignal>,
+  sort: ProjectSort,
+  healthById: ReadonlyMap<string, ProjectHealth>,
 ): ProjectSection[] {
   if (projects.length === 0) return [];
-  const byName = [...projects].sort((a, b) => a.name.localeCompare(b.name));
+  const byName = sortProjects(projects, sort, healthById);
   const needle = query.trim().toLowerCase();
 
   if (needle.length > 0) {
@@ -337,6 +441,9 @@ function projectSections(
 
     return matches.length === 0 ? [] : [{ title: null, data: matches }];
   }
+
+  // A chosen order is one ranked list; grouping would break the ranking.
+  if (sort !== 'attention') return [{ title: null, data: byName }];
 
   const attention = byName
     .flatMap((project) => {
@@ -364,7 +471,17 @@ function projectSubtitle(
   project: PhoenixProject,
   pulse: ProjectHealth | undefined,
   signal: HealthSignal | undefined,
+  sort: ProjectSort,
 ): string | undefined {
+  if (sort !== 'attention' && sort !== 'name') {
+    // The ranked figure leads, so the order explains itself.
+    const figure = projectSortFigure(sort, pulse);
+
+    if (figure === null) return projectSortMissing(sort);
+
+    return signal ? `${figure} · ${signal.summary}` : figure;
+  }
+
   if (signal) return signal.summary;
 
   if (!pulse) return project.description ?? undefined;
@@ -378,12 +495,51 @@ function projectSubtitle(
 
 /** The instance's last day in one strip: traffic, errors, spend, and how many projects ran. */
 function InstancePulse({
+  error,
   health,
   window,
 }: {
-  health: readonly ProjectHealth[];
+  /** Why the figures could not be loaded, shown in the strip's place. */
+  error: string | null;
+  /** Undefined while the figures load: the strip shows dashes at its full height. */
+  health: readonly ProjectHealth[] | undefined;
   window: MetricsWindow;
 }) {
+  const colors = useAppColors();
+
+  if (health === undefined || health.length === 0) {
+    const placeholder = (
+      <StatStrip
+        stats={['Traces · 24h', 'Errors', 'Cost', 'Active'].map((label) => ({
+          label,
+          value: '—',
+        }))}
+      />
+    );
+
+    if (error === null) {
+      return <View accessibilityLabel="Loading the last day’s figures">{placeholder}</View>;
+    }
+
+    // The message takes the strip's exact height: the hidden strip sizes the box.
+    return (
+      <View>
+        <View
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={styles.hidden}
+        >
+          {placeholder}
+        </View>
+        <View style={styles.figuresNote}>
+          <Text numberOfLines={2} style={[Type.subhead, { color: colors.textSecondary }]}>
+            The last day’s figures couldn’t be loaded: {error}
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
   let traces = 0;
   let errors = 0;
   let cost = 0;
@@ -477,6 +633,16 @@ const styles = StyleSheet.create({
     marginTop: 8,
     minHeight: 40,
     paddingHorizontal: 12,
+  },
+  hidden: { opacity: 0 },
+  figuresNote: {
+    bottom: 0,
+    left: 0,
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    justifyContent: 'center',
+    paddingHorizontal: RowInset,
   },
   searchInput: { flex: 1, paddingVertical: 8 },
 });

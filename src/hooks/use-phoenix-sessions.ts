@@ -468,7 +468,7 @@ export type WriteOutcome<T> =
  * newer write never lands before an older one; then the cache is updated
  * optimistically and replay's invalidation brings back the server's truth.
  */
-async function sendOrQueue<T>(
+export async function sendOrQueue<T>(
   instanceId: string,
   draft: OutboxDraft,
   send: () => Promise<T>,
@@ -710,6 +710,16 @@ export function invalidateAfterReplay(queryClient: QueryClient, operation: Outbo
 
     case 'createAnnotationConfig':
       return invalidateAnnotationConfigs(queryClient, instanceId, operation.projectId);
+
+    case 'patchProjectEvaluator':
+      return queryClient.invalidateQueries({
+        queryKey: [
+          ...phoenixQueryKeys.instance(instanceId),
+          'project',
+          operation.projectId,
+          'evaluators',
+        ],
+      });
 
     default:
       return unreachable(operation);

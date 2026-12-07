@@ -19,6 +19,12 @@ import type { PhoenixInstance } from '@/types/instance';
  */
 export function useInstanceSwitcherItem(
   active: PhoenixInstance | undefined,
+  /**
+   * Cuts the name shown in the bar to this many characters. A bar item takes
+   * the width of its whole title, and in a narrow bar a long name pushes the
+   * trailing items out.
+   */
+  labelLimit?: number,
 ): NativeStackHeaderItemMenu | null {
   const instances = useInstanceStore((state) => state.instances);
   const setActiveInstanceId = useInstanceStore((state) => state.setActiveInstanceId);
@@ -37,7 +43,10 @@ export function useInstanceSwitcherItem(
   return {
     type: 'menu',
     identifier: 'instance-switcher',
-    label: active.name,
+    label:
+      labelLimit !== undefined && active.name.length > labelLimit
+        ? `${active.name.slice(0, labelLimit - 1).trimEnd()}…`
+        : active.name,
     accessibilityLabel: `${active.name}, switch instance`,
     menu: {
       items: [

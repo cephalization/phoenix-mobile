@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import type { EvaluatorPatch } from '@/features/evaluators/model';
 import type {
   SessionAnnotationData,
   SessionDatasetUploadBody,
@@ -49,7 +50,13 @@ export type OutboxPayload =
       projectId?: string;
       payload: { body: SessionDatasetUploadBody; sessionId: string };
     }
-  | { kind: 'createAnnotationConfig'; projectId: string; payload: AnnotationConfigWrite };
+  | { kind: 'createAnnotationConfig'; projectId: string; payload: AnnotationConfigWrite }
+  | {
+      kind: 'patchProjectEvaluator';
+      projectId: string;
+      /** The evaluator's name rides along so the queue can describe the change. */
+      payload: { evaluatorId: string; name: string; patch: EvaluatorPatch };
+    };
 
 export type OutboxKind = OutboxPayload['kind'];
 
@@ -117,6 +124,12 @@ const datasetBodySchema = z.object({
   span_ids: z.array(z.string()),
 }) satisfies z.ZodType<SessionDatasetUploadBody>;
 
+const evaluatorPatchSchema = z.object({
+  enabled: z.boolean().optional(),
+  sampling_rate: z.number().min(0).max(1).optional(),
+  tracing_enabled: z.boolean().optional(),
+}) satisfies z.ZodType<EvaluatorPatch>;
+
 const entrySchema = {
   id: z.string().min(1),
   instanceId: z.string().min(1),
@@ -156,6 +169,16 @@ const operationSchema = z.discriminatedUnion('kind', [
     kind: z.literal('createAnnotationConfig'),
     projectId: z.string().min(1),
     payload: annotationConfigSchema,
+  }),
+  z.object({
+    ...entrySchema,
+    kind: z.literal('patchProjectEvaluator'),
+    projectId: z.string().min(1),
+    payload: z.object({
+      evaluatorId: z.string().min(1),
+      name: z.string(),
+      patch: evaluatorPatchSchema,
+    }),
   }),
 ]) satisfies z.ZodType<OutboxOperation>;
 

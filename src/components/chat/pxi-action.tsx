@@ -76,7 +76,7 @@ export function PxiActionView({
         action.key,
         params.id,
         params.projectId ?? '',
-        params.sessionId ?? '',
+        params.sessionId ?? params.evaluatorId ?? '',
       )
     : null;
 
@@ -103,8 +103,12 @@ export function PxiActionView({
   const versionSupported =
     serverVersion && action ? compareVersions(serverVersion, action.minimumVersion) >= 0 : null;
 
+  // A Viewer may still run an action that only reads.
   const readOnly =
-    viewer.data != null && viewer.data.auth_method !== 'ANONYMOUS' && viewer.data.role === 'VIEWER';
+    action?.writes === true &&
+    viewer.data != null &&
+    viewer.data.auth_method !== 'ANONYMOUS' &&
+    viewer.data.role === 'VIEWER';
 
   const readyToStart = Boolean(
     !hasRun &&
@@ -337,9 +341,11 @@ function ActionRun({
           {finished ? (
             <View style={styles.outcome}>
               <StatusLabel label="Finished" tone="ok" />
-              <Text style={[Type.subhead, { color: colors.textSecondary }]}>
-                PXI’s notes now appear on the session, below the conversation.
-              </Text>
+              {action.outcome ? (
+                <Text style={[Type.subhead, { color: colors.textSecondary }]}>
+                  {action.outcome}
+                </Text>
+              ) : null}
             </View>
           ) : null}
           {failed && !isStreaming ? (
@@ -351,10 +357,8 @@ function ActionRun({
               />
               <Text style={[Type.subhead, styles.noticeText, { color: colors.textSecondary }]}>
                 {run.status === 'stopped'
-                  ? 'The investigation stopped before it finished.'
-                  : formatPxiError(
-                      error ?? new Error('PXI could not complete this investigation.'),
-                    )}
+                  ? 'PXI stopped before it finished.'
+                  : formatPxiError(error ?? new Error('PXI could not complete this.'))}
               </Text>
               <MotionPressable
                 accessibilityRole="button"
@@ -387,9 +391,7 @@ function ActionRun({
             </MotionPressable>
           )}
           <Text style={[Type.label, styles.disclaimer, { color: colors.textTertiary }]}>
-            {isStreaming
-              ? 'You can close this. PXI keeps investigating, and its notes appear when it finishes.'
-              : 'PXI can make mistakes. Check its notes against the conversation.'}
+            {isStreaming ? action.footnote.running : action.footnote.settled}
           </Text>
         </View>
       }

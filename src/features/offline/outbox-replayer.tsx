@@ -2,6 +2,7 @@ import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
+import { patchProjectEvaluator } from '@/features/evaluators/api';
 import {
   createProjectAnnotationConfig,
   postSessionAnnotations,
@@ -131,6 +132,12 @@ async function sendPayload(instance: PhoenixInstance, operation: OutboxOperation
 
     case 'addSessionToDataset':
       await uploadDataset(instance, operation.payload.body);
+
+      return;
+
+    case 'patchProjectEvaluator':
+      // A patch sets values, so sending it twice leaves the same settings.
+      await patchProjectEvaluator(instance, operation.payload.evaluatorId, operation.payload.patch);
   }
 }
 

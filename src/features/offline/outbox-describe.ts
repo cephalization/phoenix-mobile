@@ -1,5 +1,7 @@
 import type { OutboxOperation } from './outbox-model';
 
+import type { EvaluatorPatch } from '@/features/evaluators/model';
+import { formatSamplingRate } from '@/features/evaluators/status';
 import { unreachable } from '@/lib/unreachable';
 
 /** The tail of a session ID, which is how people recognise one in a list. */
@@ -46,9 +48,28 @@ export function describeOperation(operation: OutboxOperation): string {
     case 'createAnnotationConfig':
       return `Annotation config “${operation.payload.name.trim()}”`;
 
+    case 'patchProjectEvaluator':
+      return `${describeEvaluatorPatch(operation.payload.patch)} · ${operation.payload.name}`;
+
     default:
       return unreachable(operation);
   }
+}
+
+function describeEvaluatorPatch(patch: EvaluatorPatch): string {
+  const changes: string[] = [];
+
+  if (patch.enabled !== undefined) changes.push(patch.enabled ? 'Turn on' : 'Turn off');
+
+  if (patch.sampling_rate !== undefined) {
+    changes.push(`Sample ${formatSamplingRate(patch.sampling_rate)}`);
+  }
+
+  if (patch.tracing_enabled !== undefined) {
+    changes.push(patch.tracing_enabled ? 'Tracing on' : 'Tracing off');
+  }
+
+  return changes.length > 0 ? changes.join(', ') : 'Update evaluator';
 }
 
 /** The second line: where the change stands, or why it failed. */

@@ -7,6 +7,7 @@ import { revokeAndDeleteCredentials } from '@/features/auth/session';
 import { clearOfflineData } from '@/features/offline/persistence';
 import { addRecentModel } from '@/features/pxi/model-search';
 import type { ModelSelection } from '@/features/pxi/types';
+import { useCostAlertStore } from '@/store/evaluator-cost-alerts';
 import { useSessionReviewSettingsStore } from '@/store/session-review-settings';
 
 type InstanceState = {
@@ -86,12 +87,14 @@ export const useInstanceStore = create<InstanceState>()(
           .map((item) => item.id);
 
         useSessionReviewSettingsStore.getState().clearInstanceSettings(replacedIds);
+        useCostAlertStore.getState().clearInstanceAlerts(replacedIds);
         await Promise.all(replacedIds.map((id) => clearOfflineData(id)));
       },
       clearInstances: async () => {
         const instances = useInstanceStore.getState().instances;
         await Promise.all(instances.map((instance) => revokeAndDeleteCredentials(instance, true)));
         useSessionReviewSettingsStore.getState().clearAllSettings();
+        useCostAlertStore.getState().clearAllAlerts();
         await Promise.all(instances.map((instance) => clearOfflineData(instance.id)));
         set({
           activeInstanceId: null,
@@ -106,6 +109,7 @@ export const useInstanceStore = create<InstanceState>()(
 
         if (instance) await revokeAndDeleteCredentials(instance, true);
         useSessionReviewSettingsStore.getState().clearInstanceSettings([id]);
+        useCostAlertStore.getState().clearInstanceAlerts([id]);
         await clearOfflineData(id);
         set((state) => {
           const { [id]: _removedModel, ...pxiModels } = state.pxiModels;
