@@ -22,6 +22,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { crc32, deflateSync } from 'node:zlib';
 
 import { Resvg } from '@resvg/resvg-js';
 
@@ -76,7 +77,9 @@ function main() {
   const bird = readBirdLayer();
   const centered = { x: 0, y: 0 };
 
-  writePng('icon.png', 1024, [
+  // App Store Connect rejects a marketing icon that carries an alpha channel,
+  // and an adaptive icon's background layer has to be opaque.
+  writeOpaquePng('icon.png', 1024, [
     rect(1024, 0, 'url(#background)'),
     placeBird(bird, { canvas: 1024, height: IconBirdHeight, nudge: IconNudge }, 'url(#bird)'),
   ]);
@@ -89,7 +92,7 @@ function main() {
     ),
   ]);
 
-  writePng('android-icon-background.png', 512, [rect(512, 0, 'url(#background)')]);
+  writeOpaquePng('android-icon-background.png', 512, [rect(512, 0, 'url(#background)')]);
 
   writePng('android-icon-monochrome.png', 432, [
     placeBird(bird, { canvas: 432, height: 432 * AdaptiveBirdHeight, nudge: centered }, '#FFFFFF'),
@@ -187,6 +190,57 @@ function render(svg: string, width: number) {
 
 function writePng(name: string, size: number, content: string[]) {
   writeFileSync(path.join(Images, name), render(svgDocument(size, size, content), size));
+}
+
+/**
+ * Renders a square whose artwork covers the whole canvas and writes it as an
+ * 8-bit RGB PNG. resvg always encodes RGBA, so the PNG is assembled here from
+ * its pixels with the alpha bytes dropped.
+ */
+function writeOpaquePng(name: string, size: number, content: string[]) {
+  const image = new Resvg(svgDocument(size, size, content), {
+    fitTo: { mode: 'width', value: size },
+  }).render();
+
+  const { width, height, pixels } = image;
+  // Each scanline is a filter byte (0, none) followed by its RGB triples.
+  const stride = 1 + width * 3;
+  const scanlines = Buffer.alloc(stride * height);
+
+  for (let pixel = 0; pixel < width * height; pixel += 1) {
+    if (pixels[pixel * 4 + 3] !== 255) {
+      throw new Error(`${name} has transparent pixels; an opaque icon needs a full background.`);
+    }
+
+    const target = Math.floor(pixel / width) * stride + 1 + (pixel % width) * 3;
+    pixels.copy(scanlines, target, pixel * 4, pixel * 4 + 3);
+  }
+
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, 0], 8); // 8 bits per channel, colour type 2 (RGB)
+
+  writeFileSync(
+    path.join(Images, name),
+    Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      pngChunk('IHDR', header),
+      pngChunk('IDAT', deflateSync(scanlines, { level: 9 })),
+      pngChunk('IEND', Buffer.alloc(0)),
+    ]),
+  );
+}
+
+function pngChunk(type: string, data: Buffer) {
+  const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+  const chunk = Buffer.alloc(body.length + 8);
+
+  chunk.writeUInt32BE(data.length, 0);
+  body.copy(chunk, 4);
+  chunk.writeUInt32BE(crc32(body), body.length + 4);
+
+  return chunk;
 }
 
 function exportPreviews(directory: string) {
