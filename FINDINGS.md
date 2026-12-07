@@ -24,6 +24,16 @@ This is the project's living technical memory. Record discoveries that would oth
 
 **Implication:** The lock gates viewing, nothing else. Saved offline pages stay unencrypted on disk, the outbox and the cost-alert check keep running for a locked instance, and cost-alert notifications still show its figures. Anything that puts an instance on screen outside the router and the PXI pane store must add its id to the gate's `visibleIds`. The module is native: prebuild and reinstall the development build, and note that Expo Go falls back to the passcode because it cannot use Face ID. `NSFaceIDUsageDescription` is set through both the `expo-secure-store` and `expo-local-authentication` plugin entries in `app.json`; keep the two strings identical.
 
+### 2026-12-07 - The Android Guide Was Rerun From A Bare Mac
+
+- Status: verified on a Pixel 9 Pro XL (macOS, no JDK or Android SDK beforehand)
+- Area: `docs/android-development.md`, `scripts/rebuild-android-device.sh`, `scripts/start-android-device.sh`
+- `vp run android:device:clean` still works end to end. Three things in the guide no longer held and are corrected.
+- The script pinned Android platform 36 and Build Tools 36.0.0, but Expo SDK 58 compiles against platform 37, Build Tools 37.0.0, and NDK 27.1, which Gradle then downloaded anyway. The script now installs only platform tools and leaves the rest to Gradle, so the list cannot go stale again.
+- A computer the phone has never trusted cannot be authorized before the first run: the prompt needs `adb`, which the run installs. The first run therefore stops after the toolchain and has to be repeated.
+- "Open the app after Metro is ready" lands on the development launcher, whose remembered server is the LAN address from the install; `android:device:start` serves localhost over the USB reverse. The start script now opens the app onto `http://localhost:8081` through the dev-client link once Metro answers.
+- `sdkmanager` prints a deprecation notice in favour of the Android CLI. It still works; revisit when Homebrew's command-line tools drop it.
+
 ### 2026-12-07 - Project Figures Load In Small Independent Batches
 
 - Status: active

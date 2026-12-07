@@ -44,16 +44,17 @@ set +o pipefail
 yes | sdkmanager --sdk_root="${ANDROID_HOME}" --licenses >/dev/null
 set -o pipefail
 
-printf 'Installing Android SDK 36 build tools and platform tools...\n'
-sdkmanager --sdk_root="${ANDROID_HOME}" \
-  'platform-tools' \
-  'platforms;android-36' \
-  'build-tools;36.0.0'
+# Only adb is installed here. The platform, build tools, and NDK come from the
+# Gradle build, which downloads the versions this Expo SDK compiles against now
+# that the licenses are accepted; a list pinned here went stale with an SDK bump.
+printf 'Installing Android platform tools...\n'
+sdkmanager --sdk_root="${ANDROID_HOME}" 'platform-tools'
 
 adb start-server >/dev/null
 printf '\nConnected Android devices:\n'
 adb devices -l
-printf '\nUnlock the phone and accept the USB debugging prompt if it is unauthorized.\n\n'
+printf '\nUnlock the phone and accept the USB debugging prompt if it is unauthorized.\n'
+printf 'A new computer is only offered that prompt once adb is running, which is now.\n\n'
 
 if ! adb devices -l | awk '$2 == "device" { found = 1 } END { exit !found }'; then
   printf 'No authorized Android device is available yet. Authorize it, then rerun this command.\n' >&2
