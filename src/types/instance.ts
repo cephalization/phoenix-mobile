@@ -18,4 +18,9 @@ export type PhoenixInstance = {
   baseUrl: string;
   auth: InstanceAuth;
   createdAt: string;
+  /**
+   * Shows this instance only after the device verifies its owner (Face ID,
+   * Touch ID, or the passcode). A gate on viewing: saved data is not encrypted.
+   */
+  requiresUnlock?: boolean;
 };

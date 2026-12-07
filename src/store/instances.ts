@@ -4,6 +4,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 
 import type { PhoenixInstance } from '@/types/instance';
 import { revokeAndDeleteCredentials } from '@/features/auth/session';
+import { inheritsLock } from '@/features/lock/model';
 import { clearOfflineData } from '@/features/offline/persistence';
 import { addRecentModel } from '@/features/pxi/model-search';
 import type { ModelSelection } from '@/features/pxi/types';
@@ -23,6 +24,7 @@ type InstanceState = {
   removeInstance: (id: string) => Promise<void>;
   setActiveInstanceId: (id: string | null) => void;
   setHasHydrated: (hasHydrated: boolean) => void;
+  setRequiresUnlock: (id: string, requiresUnlock: boolean) => void;
   setPxiModel: (instanceId: string, model: ModelSelection) => void;
   recordRecentPxiModel: (instanceId: string, model: ModelSelection) => void;
   savePendingOAuthRegistration: (registration: PendingOAuthRegistration) => void;
@@ -70,10 +72,14 @@ export const useInstanceStore = create<InstanceState>()(
           }
         }
 
+        const saved: PhoenixInstance = inheritsLock(replacedInstances, instance)
+          ? { ...instance, requiresUnlock: true }
+          : instance;
+
         set((state) => ({
           instances: [
             ...state.instances.filter((item) => item.baseUrl !== instance.baseUrl),
-            instance,
+            saved,
           ],
           pendingOAuthRegistrations: Object.fromEntries(
             Object.entries(state.pendingOAuthRegistrations).filter(
@@ -125,6 +131,12 @@ export const useInstanceStore = create<InstanceState>()(
       },
       setActiveInstanceId: (activeInstanceId) => set({ activeInstanceId }),
       setHasHydrated: (hasHydrated) => set({ hasHydrated }),
+      setRequiresUnlock: (id, requiresUnlock) =>
+        set((state) => ({
+          instances: state.instances.map((item) =>
+            item.id === id ? { ...item, requiresUnlock } : item,
+          ),
+        })),
       setPxiModel: (instanceId, model) =>
         set((state) => ({ pxiModels: { ...state.pxiModels, [instanceId]: model } })),
       recordRecentPxiModel: (instanceId, model) =>

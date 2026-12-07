@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { router, Stack } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { barButton } from '@/components/duo/column-header';
@@ -17,6 +17,8 @@ import { Type, useAppColors } from '@/constants/theme';
 import { runOAuthLogin } from '@/features/auth/login';
 import { useContentColumnStyle } from '@/features/duo/layout';
 import { useInstanceStatus } from '@/features/instances/status';
+import { useUnlockMethodName, verifyDeviceOwner } from '@/features/lock/authenticate';
+import { useInstanceLockStore } from '@/features/lock/store';
 import { useSavedOfflineData } from '@/features/offline/persistence';
 import { phoenixQueryKeys, usePhoenixProjects, usePhoenixVersion } from '@/hooks/use-phoenix-data';
 import { confirmAction } from '@/lib/confirm';
@@ -150,6 +152,35 @@ function ActiveInstanceDetails({ instance }: { instance: PhoenixInstance }) {
   const [signingIn, setSigningIn] = useState(false);
   const [signInError, setSignInError] = useState<string | null>(null);
   const viewer = status.viewer.data;
+  const unlockMethod = useUnlockMethodName();
+  const setRequiresUnlock = useInstanceStore((state) => state.setRequiresUnlock);
+  const unlock = useInstanceLockStore((state) => state.unlock);
+  const [lockError, setLockError] = useState<string | null>(null);
+  const requiresUnlock = instance.requiresUnlock === true;
+
+  // Turning the lock on proves the device can unlock it; turning it off takes
+  // the same proof, so an unlocked phone in someone else's hands cannot drop it.
+  const changeLock = async (next: boolean) => {
+    haptics.selection();
+    setLockError(null);
+
+    try {
+      const result = await verifyDeviceOwner(
+        next ? `Lock ${instance.name}` : `Stop locking ${instance.name}`,
+      );
+
+      if (!result.unlocked) {
+        setLockError(result.message);
+
+        return;
+      }
+
+      if (next) unlock(instance.id);
+      setRequiresUnlock(instance.id, next);
+    } catch {
+      setLockError('This device could not verify it’s you.');
+    }
+  };
 
   const signIn = async () => {
     if (instance.auth.type !== 'oauth2' || signingIn) return;
@@ -194,6 +225,22 @@ function ActiveInstanceDetails({ instance }: { instance: PhoenixInstance }) {
         <Text style={[Type.subhead, styles.detail, { color: colors.danger }]}>{signInError}</Text>
       ) : null}
       <View style={styles.actions}>
+        <RowSeparator inset={0} />
+        <View style={styles.switchRow}>
+          <View style={styles.switchCopy}>
+            <Text style={[Type.headline, { color: colors.text }]}>Require {unlockMethod}</Text>
+            <Text
+              style={[Type.subhead, { color: lockError ? colors.danger : colors.textSecondary }]}
+            >
+              {lockError ?? 'Asks each time the app is opened. Saved data stays unencrypted.'}
+            </Text>
+          </View>
+          <Switch
+            accessibilityLabel={`Require ${unlockMethod} for ${instance.name}`}
+            onValueChange={(next) => void changeLock(next)}
+            value={requiresUnlock}
+          />
+        </View>
         {status.loginRequired && instance.auth.type === 'oauth2' ? (
           <>
             <RowSeparator inset={0} />
@@ -250,4 +297,13 @@ const styles = StyleSheet.create({
   content: { alignSelf: 'center', width: '100%' },
   detail: { paddingHorizontal: RowInset, paddingTop: 4 },
   actions: { marginTop: 18 },
+  switchRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 12,
+    minHeight: 56,
+    paddingHorizontal: RowInset,
+    paddingVertical: 11,
+  },
+  switchCopy: { flex: 1, gap: 3, minWidth: 0 },
 });

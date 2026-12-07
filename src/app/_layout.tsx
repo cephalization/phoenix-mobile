@@ -17,6 +17,7 @@ import { featureFlags } from 'react-native-screens';
 
 import { PxiPaneShell } from '@/components/duo/pxi-shell';
 import { CostAlertMonitor } from '@/components/evaluators/cost-alert-monitor';
+import { InstanceLockGate } from '@/components/instance-lock';
 import { DuoSheetPlacement } from '@/components/duo/sheet-placement';
 import { SplitStack } from '@/components/duo/split-stack';
 import { Colors } from '@/constants/theme';
@@ -100,6 +101,7 @@ export default function RootLayout() {
               ready ? <AppNavigator columns={columns} dark={resolvedScheme === 'dark'} /> : null
             }
           </NativeMetricsProvider>
+          <InstanceLockGate />
         </ThemeProvider>
       </QueryClientProvider>
     </GestureHandlerRootView>

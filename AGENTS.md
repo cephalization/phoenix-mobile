@@ -39,6 +39,7 @@ Current product boundaries:
 - Zustand and AsyncStorage for persisted non-secret client state
 - `@ronradtke/react-native-markdown-display` for streaming-safe native Markdown output
 - Expo SecureStore for future credentials and tokens
+- Expo Local Authentication for the optional per-instance Face ID lock
 - Expo Notifications (local only), Background Task, and Task Manager for on-device evaluator cost alerts
 - React Hook Form and Zod for forms and validation
 - Reanimated 4, Gesture Handler, and Expo Haptics for interaction
