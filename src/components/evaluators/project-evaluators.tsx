@@ -10,6 +10,7 @@ import { ContentColumn } from '@/components/duo/content-column';
 import { CachedDataNotice } from '@/components/offline/cached-data-notice';
 import { isDeviceOffline, isUnavailableOffline } from '@/components/offline/offline-state';
 import { OfflineUnavailable } from '@/components/offline/offline-unavailable';
+import { headerRightWithMenu } from '@/components/header-menu-button';
 import { usePxiHeaderOptions } from '@/components/pxi-header-button';
 import { InlineChoice, ProjectViewPicker } from '@/components/traces/project-list-header';
 import { Bars, type BarValue } from '@/components/ui/charts/bars';
@@ -267,7 +268,26 @@ export function ProjectEvaluators({
           options={{
             headerBackTitle: instance.name,
             title: nativeHeaderTitle(systemBarEdge, project?.name ?? 'Project'),
-            headerRight: nativeBar ? undefined : pxiHeader.headerRight,
+            headerRight: nativeBar
+              ? undefined
+              : headerRightWithMenu(
+                  {
+                    accessibilityLabel: 'More evaluator actions',
+                    actions:
+                      queued > 0
+                        ? [
+                            {
+                              destructive: true,
+                              id: 'clear',
+                              onPress: confirmClear,
+                              title: 'Clear queued evaluations',
+                            },
+                          ]
+                        : [],
+                    symbol: 'more',
+                  },
+                  pxiHeader.headerRight,
+                ),
             // PXI comes last, which puts it at the top of a vertical bar.
             unstable_headerRightItems: nativeBar
               ? (props) => [
@@ -308,14 +328,6 @@ export function ProjectEvaluators({
               />
             )}
             {body}
-            {nativeBar || queued === 0 ? null : (
-              <ListRow
-                onPress={confirmClear}
-                title="Clear queued evaluations"
-                titleTone="danger"
-                variant="flat"
-              />
-            )}
           </ScrollView>
         )}
       </ContentColumn>

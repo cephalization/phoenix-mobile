@@ -21,23 +21,19 @@ export const ProjectSorts = [
 
 export type ProjectSort = (typeof ProjectSorts)[number];
 
-const Labels: Record<ProjectSort, { label: string; short: string }> = {
-  attention: { label: 'Needs attention first', short: 'Default' },
-  name: { label: 'Name', short: 'Name' },
-  active: { label: 'Latest activity', short: 'Latest' },
-  traces: { label: 'Traces', short: 'Traces' },
-  errors: { label: 'Error rate', short: 'Errors' },
-  latency: { label: 'Latency p95', short: 'p95' },
-  cost: { label: 'Trace cost', short: 'Cost' },
-  evalCost: { label: 'Eval cost', short: 'Eval cost' },
+const Labels: Record<ProjectSort, string> = {
+  attention: 'Needs attention first',
+  name: 'Name',
+  active: 'Latest activity',
+  traces: 'Traces',
+  errors: 'Error rate',
+  latency: 'Latency p95',
+  cost: 'Trace cost',
+  evalCost: 'Eval cost',
 };
 
 export function projectSortLabel(sort: ProjectSort): string {
-  return Labels[sort].label;
-}
-
-export function projectSortShortLabel(sort: ProjectSort): string {
-  return Labels[sort].short;
+  return Labels[sort];
 }
 
 /** The orders a server can offer: eval cost needs project evaluators. */

@@ -24,6 +24,15 @@ This is the project's living technical memory. Record discoveries that would oth
 
 **Implication:** The lock gates viewing, nothing else. Saved offline pages stay unencrypted on disk, the outbox and the cost-alert check keep running for a locked instance, and cost-alert notifications still show its figures. Anything that puts an instance on screen outside the router and the PXI pane store must add its id to the gate's `visibleIds`. The module is native: prebuild and reinstall the development build, and note that Expo Go falls back to the passcode because it cannot use Face ID. `NSFaceIDUsageDescription` is set through both the `expo-secure-store` and `expo-local-authentication` plugin entries in `app.json`; keep the two strings identical.
 
+### 2026-12-07 - Android Uses Material Top App Bar Menus And Titled Sheets
+
+- Status: verified on a Pixel 9 Pro XL (dark mode); iOS code paths unchanged
+- Area: `src/components/header-menu-button.tsx`, `src/components/sheet-frame.tsx`, `src/app/_layout.tsx`
+- Where iOS puts actions in a native bar menu (`barMenu`), Android now shows a Material icon button in the top app bar that opens a dropdown: Sort on the projects list (the current order checked), and a `more_vert` overflow on the Evals tab, an evaluator, and a trace. These replace the horizontally scrolling Sort row and the action rows at the end of those pages. The overflow lists only actions that apply and is left out when there are none. Range and Show stay inline: they are filters on the content, not page actions.
+- `headerRightWithMenu` builds the `headerRight` element at module level; a render function written inline in a screen trips `react/no-unstable-nested-components`.
+- Android form sheets have no navigation bar, so a route's `title` was never shown. The stack's `screenLayout` (Android only) wraps every `formSheet` route in a drag handle and its title. A new sheet route gets this from its `title` option with no further work. The first detent is 0.1 taller on Android to make room.
+- Still different from iOS by platform: no on-device natural-language filter (Apple Foundation Models), no split columns, and a 3 MB offline budget.
+
 ### 2026-12-07 - The Android Guide Was Rerun From A Bare Mac
 
 - Status: verified on a Pixel 9 Pro XL (macOS, no JDK or Android SDK beforehand)

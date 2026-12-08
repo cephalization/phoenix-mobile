@@ -4,6 +4,7 @@ import * as WebBrowser from 'expo-web-browser';
 import type { NativeStackHeaderItemMenu } from 'expo-router/native-stack';
 
 import { barMenu } from '@/components/duo/column-header';
+import type { HeaderMenuAction } from '@/components/header-menu-button';
 
 import { haptics } from '@/lib/haptics';
 
@@ -26,8 +27,8 @@ export function openTraceInPhoenix(baseUrl: string, traceId: string) {
 
 /**
  * The trace's `More` bar item on iOS: copy the trace or selected span ID and
- * open the trace in Phoenix's web UI. Android shows the same actions
- * as rows at the end of the page.
+ * open the trace in Phoenix's web UI. Android shows the same actions in its
+ * top app bar's overflow menu (`traceOverflowActions`).
  */
 export function traceMoreMenu({
   baseUrl,
@@ -76,4 +77,27 @@ export function traceMoreMenu({
       ],
     },
   });
+}
+
+/** The same actions for Android's top app bar overflow menu. */
+export function traceOverflowActions({
+  baseUrl,
+  spanId,
+  traceId,
+}: TraceActionTarget): HeaderMenuAction[] {
+  const actions: HeaderMenuAction[] = [
+    { id: 'copy-trace', onPress: () => copyId(traceId), title: 'Copy trace ID' },
+  ];
+
+  if (spanId !== null) {
+    actions.push({ id: 'copy-span', onPress: () => copyId(spanId), title: 'Copy span ID' });
+  }
+
+  actions.push({
+    id: 'open',
+    onPress: () => openTraceInPhoenix(baseUrl, traceId),
+    title: 'Open in Phoenix',
+  });
+
+  return actions;
 }

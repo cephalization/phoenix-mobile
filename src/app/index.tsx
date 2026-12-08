@@ -21,8 +21,8 @@ import { NotSavedOfflineGlyph } from '@/components/offline/not-saved-offline-gly
 import { OfflineUnavailable } from '@/components/offline/offline-unavailable';
 import { InstanceTitleButton, useInstanceSwitcherItem } from '@/components/instance-switcher';
 import { PhoenixLogo } from '@/components/phoenix-logo';
+import { HeaderMenuButton } from '@/components/header-menu-button';
 import { PxiHeaderButton, usePxiHeaderOptions } from '@/components/pxi-header-button';
-import { InlineChoice } from '@/components/traces/project-list-header';
 import { MiniBars } from '@/components/ui/charts/bars';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ListRow, RowInset } from '@/components/ui/list-row';
@@ -47,7 +47,6 @@ import {
   projectSortFigure,
   projectSortLabel,
   projectSortMissing,
-  projectSortShortLabel,
   sortProjects,
 } from '@/features/metrics/project-sort';
 import { createMetricsWindow, type MetricsWindow } from '@/features/metrics/window';
@@ -243,6 +242,18 @@ function InstanceProjects({ instance }: { instance: PhoenixInstance }) {
             <View style={styles.titleRow}>
               <InstanceTitleButton instance={instance} />
               <View style={styles.titleActions}>
+                {canSort ? (
+                  <HeaderMenuButton
+                    accessibilityLabel={`Sort projects, by ${projectSortLabel(sort)}`}
+                    actions={sortOptions.map((option) => ({
+                      checked: option === sort,
+                      id: option,
+                      onPress: () => changeSort(option),
+                      title: projectSortLabel(option),
+                    }))}
+                    symbol="sort"
+                  />
+                ) : null}
                 <Pressable
                   accessibilityLabel="Settings"
                   accessibilityRole="button"
@@ -272,17 +283,6 @@ function InstanceProjects({ instance }: { instance: PhoenixInstance }) {
               error={health.isError ? health.error.message : null}
               health={health.data}
               window={healthWindow}
-            />
-          ) : null}
-          {!nativeBar && canSort ? (
-            <InlineChoice
-              label="Sort"
-              onChange={setProjectSort}
-              options={sortOptions.map((option) => ({
-                label: projectSortShortLabel(option),
-                value: option,
-              }))}
-              value={sort}
             />
           ) : null}
           {(projects.data?.length ?? 0) > 6 ? (

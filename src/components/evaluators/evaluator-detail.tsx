@@ -17,6 +17,7 @@ import { ContentColumn } from '@/components/duo/content-column';
 import { CachedDataNotice } from '@/components/offline/cached-data-notice';
 import { isDeviceOffline, isUnavailableOffline } from '@/components/offline/offline-state';
 import { OfflineUnavailable } from '@/components/offline/offline-unavailable';
+import { type HeaderMenuAction, headerRightWithMenu } from '@/components/header-menu-button';
 import { openPxiAction, usePxiHeaderOptions } from '@/components/pxi-header-button';
 import { InlineChoice } from '@/components/traces/project-list-header';
 import { Bars, type BarValue } from '@/components/ui/charts/bars';
@@ -254,6 +255,40 @@ export function EvaluatorDetailView({
     },
   });
 
+  // Android's top app bar overflow: only what applies, as Material menus
+  // leave out actions that cannot be taken.
+  const overflowActions: HeaderMenuAction[] = [];
+
+  if (canAsk && troubled) {
+    overflowActions.push({
+      id: 'diagnose',
+      onPress: () => askPxi('diagnose-evaluator'),
+      title: 'Ask PXI why it’s failing',
+    });
+  }
+
+  if (canAsk && evaluator.window.evaluated > 0) {
+    overflowActions.push({
+      id: 'summarize',
+      onPress: () => askPxi('summarize-evaluator-results'),
+      title: 'Ask PXI to summarize results',
+    });
+  }
+
+  if (hasTraces) {
+    overflowActions.push({ id: 'traces', onPress: openEvaluatorTraces, title: 'Evaluator traces' });
+  }
+
+  if (canClear) {
+    overflowActions.push({
+      destructive: true,
+      disabled: clearQueue.isPending,
+      id: 'clear',
+      onPress: confirmClear,
+      title: 'Clear queued evaluations',
+    });
+  }
+
   const body = isUnavailableOffline(evaluators, offline) ? (
     <OfflineUnavailable instanceName={instance.name} onRetry={() => void evaluators.refetch()} />
   ) : evaluators.data === undefined && evaluators.isError ? (
@@ -324,36 +359,6 @@ export function EvaluatorDetailView({
           })
         }
       />
-      {nativeBar ? null : (
-        <View>
-          <SectionHeader label="Actions" />
-          {canAsk && troubled ? (
-            <ListRow
-              onPress={() => askPxi('diagnose-evaluator')}
-              title="Ask PXI why it’s failing"
-              variant="flat"
-            />
-          ) : null}
-          {canAsk && evaluator.window.evaluated > 0 ? (
-            <ListRow
-              onPress={() => askPxi('summarize-evaluator-results')}
-              title="Ask PXI to summarize results"
-              variant="flat"
-            />
-          ) : null}
-          {hasTraces ? (
-            <ListRow onPress={openEvaluatorTraces} title="Evaluator traces" variant="flat" />
-          ) : null}
-          {canClear ? (
-            <ListRow
-              onPress={confirmClear}
-              title="Clear queued evaluations"
-              titleTone="danger"
-              variant="flat"
-            />
-          ) : null}
-        </View>
-      )}
     </>
   );
 
@@ -363,7 +368,16 @@ export function EvaluatorDetailView({
         options={{
           headerBackTitle: 'Evals',
           title,
-          headerRight: nativeBar ? undefined : pxiHeader.headerRight,
+          headerRight: nativeBar
+            ? undefined
+            : headerRightWithMenu(
+                {
+                  accessibilityLabel: 'More evaluator actions',
+                  actions: overflowActions,
+                  symbol: 'more',
+                },
+                pxiHeader.headerRight,
+              ),
           // PXI comes last, which puts it at the top of a vertical bar.
           unstable_headerRightItems: nativeBar
             ? (props) => [moreMenu, ...(pxiHeader.unstable_headerRightItems?.(props) ?? [])]

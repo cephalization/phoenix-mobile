@@ -2,9 +2,10 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Platform } from 'react-native';
 
+import { headerRightWithMenu } from '@/components/header-menu-button';
 import { usePxiHeaderOptions } from '@/components/pxi-header-button';
 import { TraceDetailView } from '@/components/traces/trace-detail';
-import { traceMoreMenu } from '@/components/traces/trace-detail-actions';
+import { traceMoreMenu, traceOverflowActions } from '@/components/traces/trace-detail-actions';
 import { nativeHeaderTitle, useDuoLayout } from '@/features/duo/layout';
 import { usePhoenixProjects } from '@/hooks/use-phoenix-data';
 import { useInstanceStore } from '@/store/instances';
@@ -46,11 +47,29 @@ export default function TraceDetailScreen() {
                   ...(pxiHeader.unstable_headerRightItems?.(props) ?? []),
                 ],
               }
-            : { headerBackTitle: project?.name ?? 'Traces', title, ...pxiHeader }
+            : {
+                headerBackTitle: project?.name ?? 'Traces',
+                title,
+                // Android: the trace's actions in the top app bar's overflow, then PXI.
+                headerRight: headerRightWithMenu(
+                  {
+                    accessibilityLabel: 'More trace actions',
+                    actions: instance
+                      ? traceOverflowActions({
+                          baseUrl: instance.baseUrl,
+                          spanId: selectedSpanId,
+                          traceId,
+                        })
+                      : [],
+                    symbol: 'more',
+                  },
+                  pxiHeader.headerRight,
+                ),
+              }
         }
       />
       <TraceDetailView
-        actionsInBar={barActions}
+        actionsInBar={barActions || Platform.OS === 'android'}
         instanceId={id}
         onSelectSpan={setSelectedSpanId}
         projectId={projectId}

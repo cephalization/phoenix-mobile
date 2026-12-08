@@ -11,7 +11,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import type { NativeStackNavigationOptions } from 'expo-router/native-stack';
-import { Appearance, useColorScheme } from 'react-native';
+import { Appearance, Platform, useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { featureFlags } from 'react-native-screens';
 
@@ -19,6 +19,7 @@ import { PxiPaneShell } from '@/components/duo/pxi-shell';
 import { CostAlertMonitor } from '@/components/evaluators/cost-alert-monitor';
 import { InstanceLockGate } from '@/components/instance-lock';
 import { DuoSheetPlacement } from '@/components/duo/sheet-placement';
+import { sheetScreenLayout } from '@/components/sheet-frame';
 import { SplitStack } from '@/components/duo/split-stack';
 import { Colors } from '@/constants/theme';
 import { useDuoLayout } from '@/features/duo/layout';
@@ -132,7 +133,12 @@ function AppNavigator({ columns, dark }: { columns: boolean; dark: boolean }) {
       ? { presentation: 'formSheet', sheetCornerRadius: 28 }
       : {
           presentation: 'formSheet',
-          sheetAllowedDetents: [initialDetent, 1],
+          // Android's sheet carries its drag handle and title in the content
+          // (`sheetScreenLayout`), so it starts taller by about their height.
+          sheetAllowedDetents: [
+            Platform.OS === 'android' ? Math.min(initialDetent + 0.1, 0.9) : initialDetent,
+            1,
+          ],
           sheetCornerRadius: 28,
           sheetGrabberVisible: true,
         };
@@ -220,7 +226,10 @@ function AppNavigator({ columns, dark }: { columns: boolean; dark: boolean }) {
     <>
       <DuoSheetPlacement />
       <PxiPaneShell>
-        <Stack screenOptions={screenOptions}>
+        <Stack
+          screenLayout={Platform.OS === 'android' ? sheetScreenLayout : undefined}
+          screenOptions={screenOptions}
+        >
           {screens.map((screen) => (
             <Stack.Screen key={screen.name} name={screen.name} options={screen.options} />
           ))}
