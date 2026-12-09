@@ -106,14 +106,29 @@ function InstanceRow({ active, instance }: { active: boolean; instance: PhoenixI
   const statusText = status.offline ? offlineInstanceText(saved) : status.label;
 
   return (
-    <SwipeActionRow actionLabel="Remove" onAction={(close) => remove(instance, close)}>
+    <SwipeActionRow
+      actionLabel="Remove"
+      onAction={(close) => remove(instance, close)}
+      secondaryAction={{
+        label: 'Rename',
+        onAction: (close) => {
+          close();
+          rename(instance);
+        },
+      }}
+    >
       <ListRow
-        accessibilityActions={[{ name: 'delete', label: 'Remove connection' }]}
+        accessibilityActions={[
+          { name: 'rename', label: 'Rename connection' },
+          { name: 'delete', label: 'Remove connection' },
+        ]}
         accessibilityHint={active ? undefined : 'Shows this instance’s projects'}
         accessibilityLabel={`${instance.name}, ${statusText}${active ? ', current' : ''}`}
         dimmed={unsaved}
         onAccessibilityAction={(event) => {
           if (event.nativeEvent.actionName === 'delete') remove(instance);
+
+          if (event.nativeEvent.actionName === 'rename') rename(instance);
         }}
         leading={<StatusLabel tone={status.tone} />}
         onPress={() => {
@@ -261,6 +276,8 @@ function ActiveInstanceDetails({ instance }: { instance: PhoenixInstance }) {
           </>
         ) : null}
         <RowSeparator inset={0} />
+        <ListRow onPress={() => rename(instance)} title="Rename connection" variant="flat" />
+        <RowSeparator inset={0} />
         <ListRow
           accessibilityHint="Removes this instance and its offline data"
           onPress={() => remove(instance)}
@@ -271,6 +288,10 @@ function ActiveInstanceDetails({ instance }: { instance: PhoenixInstance }) {
       </View>
     </View>
   );
+}
+
+function rename(instance: PhoenixInstance) {
+  router.push({ pathname: '/instances/rename', params: { instanceId: instance.id } });
 }
 
 /**

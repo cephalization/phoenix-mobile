@@ -22,6 +22,7 @@ type InstanceState = {
   addInstance: (instance: PhoenixInstance) => Promise<void>;
   clearInstances: () => Promise<void>;
   removeInstance: (id: string) => Promise<void>;
+  renameInstance: (id: string, name: string) => void;
   setActiveInstanceId: (id: string | null) => void;
   setHasHydrated: (hasHydrated: boolean) => void;
   setRequiresUnlock: (id: string, requiresUnlock: boolean) => void;
@@ -129,6 +130,10 @@ export const useInstanceStore = create<InstanceState>()(
           };
         });
       },
+      renameInstance: (id, name) =>
+        set((state) => ({
+          instances: state.instances.map((item) => (item.id === id ? { ...item, name } : item)),
+        })),
       setActiveInstanceId: (activeInstanceId) => set({ activeInstanceId }),
       setHasHydrated: (hasHydrated) => set({ hasHydrated }),
       setRequiresUnlock: (id, requiresUnlock) =>

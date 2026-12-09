@@ -1,6 +1,6 @@
 import type { ReactNode, RefObject } from 'react';
 import { createContext, use, useRef } from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Swipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import Animated, {
   Extrapolation,
@@ -28,18 +28,21 @@ export function useSwipingRef() {
 
 /**
  * A row that slides left to reveal one destructive action, as in Mail and
- * Settings. `onAction` receives `close`, so a confirmation that is cancelled
- * can slide the row back. The row itself should also offer the action to
- * assistive technologies, which cannot swipe.
+ * Settings, with an optional neutral action before it. `onAction` receives
+ * `close`, so a confirmation that is cancelled can slide the row back. The row
+ * itself should also offer each action to assistive technologies, which
+ * cannot swipe.
  */
 export function SwipeActionRow({
   actionLabel,
   children,
   onAction,
+  secondaryAction,
 }: {
   actionLabel: string;
   children: ReactNode;
   onAction: (close: () => void) => void;
+  secondaryAction?: { label: string; onAction: (close: () => void) => void };
 }) {
   const colors = useAppColors();
   const swipeable = useRef<SwipeableMethods>(null);
@@ -68,14 +71,25 @@ export function SwipeActionRow({
       overshootRight={false}
       ref={swipeable}
       renderRightActions={(progress) => (
-        <RevealedAction
-          label={actionLabel}
-          onPress={() => {
-            haptics.warning();
-            onAction(close);
-          }}
-          progress={progress}
-        />
+        <View style={styles.actions}>
+          {secondaryAction ? (
+            <RevealedAction
+              label={secondaryAction.label}
+              onPress={() => secondaryAction.onAction(close)}
+              progress={progress}
+              tone="neutral"
+            />
+          ) : null}
+          <RevealedAction
+            label={actionLabel}
+            onPress={() => {
+              haptics.warning();
+              onAction(close);
+            }}
+            progress={progress}
+            tone="danger"
+          />
+        </View>
       )}
       rightThreshold={ActionWidth / 2}
     >
@@ -88,10 +102,12 @@ function RevealedAction({
   label,
   onPress,
   progress,
+  tone,
 }: {
   label: string;
   onPress: () => void;
   progress: SharedValue<number>;
+  tone: 'danger' | 'neutral';
 }) {
   const colors = useAppColors();
 
@@ -105,10 +121,16 @@ function RevealedAction({
       accessibilityLabel={label}
       accessibilityRole="button"
       onPress={onPress}
-      style={[styles.action, { backgroundColor: colors.danger }]}
+      style={[
+        styles.action,
+        { backgroundColor: tone === 'danger' ? colors.danger : colors.backgroundSelected },
+      ]}
     >
       <Animated.View style={labelStyle}>
-        <Text numberOfLines={1} style={styles.label}>
+        <Text
+          numberOfLines={1}
+          style={[styles.label, { color: tone === 'danger' ? '#FFFFFF' : colors.text }]}
+        >
           {label}
         </Text>
       </Animated.View>
@@ -117,6 +139,7 @@ function RevealedAction({
 }
 
 const styles = StyleSheet.create({
+  actions: { flexDirection: 'row' },
   action: { alignItems: 'center', justifyContent: 'center', width: ActionWidth },
-  label: { color: '#FFFFFF', fontFamily: AppFonts.semibold, fontSize: 15 },
+  label: { fontFamily: AppFonts.semibold, fontSize: 15 },
 });
