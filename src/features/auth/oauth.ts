@@ -5,6 +5,12 @@ import type { InstanceAuth, PhoenixInstance } from '@/types/instance';
 
 export const OAUTH_CALLBACK_URL = 'phoenixmobile://oauth/callback';
 export const OAUTH_REFRESH_MARGIN_MS = 60_000;
+
+/** The grant an application redeems after Phoenix approves its scanned QR code. */
+export const DEVICE_CODE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
+
+type OAuthMetadata = Omit<Extract<InstanceAuth, { type: 'oauth2' }>, 'clientId' | 'credentialKey'>;
+
 const REQUEST_TIMEOUT_MS = 30_000;
 
 const metadataSchema = z.object({
@@ -100,7 +106,18 @@ export async function probePhoenixAuth(baseUrl: string): Promise<'anonymous' | '
 export async function discoverOAuth(
   baseUrl: string,
   allowInsecureTransport = false,
-): Promise<Omit<Extract<InstanceAuth, { type: 'oauth2' }>, 'clientId' | 'credentialKey'>> {
+): Promise<OAuthMetadata> {
+  return (await discoverOAuthServer(baseUrl, allowInsecureTransport)).metadata;
+}
+
+/**
+ * The server's OAuth endpoints, and whether an application can sign in to it
+ * with a QR code: Phoenix lists the device-code grant only when it can.
+ */
+export async function discoverOAuthServer(
+  baseUrl: string,
+  allowInsecureTransport = false,
+): Promise<{ metadata: OAuthMetadata; qrSignIn: boolean }> {
   const deployment = parseDeploymentUrl(baseUrl, 'Phoenix address');
 
   if (deployment.protocol !== 'https:' && !allowInsecureTransport) {
@@ -170,13 +187,16 @@ export async function discoverOAuth(
   }
 
   return {
-    type: 'oauth2',
-    allowInsecureTransport: deployment.protocol === 'http:',
-    issuer: canonicalDeploymentUrl(issuer),
-    authorizationEndpoint: parsed.authorization_endpoint,
-    tokenEndpoint: parsed.token_endpoint,
-    revocationEndpoint: parsed.revocation_endpoint,
-    registrationEndpoint: parsed.registration_endpoint,
+    metadata: {
+      type: 'oauth2',
+      allowInsecureTransport: deployment.protocol === 'http:',
+      issuer: canonicalDeploymentUrl(issuer),
+      authorizationEndpoint: parsed.authorization_endpoint,
+      tokenEndpoint: parsed.token_endpoint,
+      revocationEndpoint: parsed.revocation_endpoint,
+      registrationEndpoint: parsed.registration_endpoint,
+    },
+    qrSignIn: parsed.grant_types_supported.includes(DEVICE_CODE_GRANT),
   };
 }
 
@@ -250,8 +270,13 @@ export function assertBearerRequestTarget(
   }
 }
 
+/**
+ * Registers Phoenix Mobile as a client. `qrSignIn` also asks for the
+ * device-code grant, which only a server that lists it accepts.
+ */
 export async function registerOAuthClient(
-  metadata: Omit<Extract<InstanceAuth, { type: 'oauth2' }>, 'clientId' | 'credentialKey'>,
+  metadata: OAuthMetadata,
+  qrSignIn = false,
 ): Promise<string> {
   if (!metadata.registrationEndpoint) {
     throw new PhoenixAuthError(
@@ -274,7 +299,9 @@ export async function registerOAuthClient(
       body: JSON.stringify({
         client_name: 'Phoenix Mobile',
         redirect_uris: [OAUTH_CALLBACK_URL],
-        grant_types: ['authorization_code', 'refresh_token'],
+        grant_types: qrSignIn
+          ? ['authorization_code', 'refresh_token', DEVICE_CODE_GRANT]
+          : ['authorization_code', 'refresh_token'],
         response_types: ['code'],
         token_endpoint_auth_method: 'none',
       }),

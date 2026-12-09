@@ -13,6 +13,17 @@ This is the project's living technical memory. Record discoveries that would oth
 
 ## Active Constraints
 
+### 2026-12-08 - A Phoenix QR Code Adds An Instance Or Renews Its Sign-In
+
+- Status: unit-tested, and the protocol walked with curl against Phoenix branch `tony/qr-code-sign-in`; the scanner screens are not yet verified on a device
+- Area: `src/features/auth/qr.ts`, `src/features/auth/session.ts`, `src/app/instances/scan.tsx`
+- Phoenix shows a QR code under Profile > Account. It encodes `<server>/qr-sign-in#<code>`, so one scan gives the address and a one-time code. The app registers an OAuth client with the device-code grant, posts the code and client ID to `/auth/qr-sign-in/claim`, shows the two-digit confirmation number, and polls the token endpoint until the user approves in the browser. The result is an ordinary OAuth grant stored like any other.
+- A QR grant has no audience, and Phoenix answers `invalid_target` to a refresh that names a `resource`. The stored credential records `resourceBound` (absent means true, for credentials saved before this) and a refresh sends `resource` only when it is set.
+- A scan whose server matches a saved connection renews that connection in place: same id, name, lock, and credential key. A client registered before QR sign-in lacks the grant; Phoenix rejects it with 400 before spending the code, so the app registers a new client and claims again with the same code.
+- An HTTP server asks for confirmation on each scan unless the saved connection already allows HTTP. Servers without authentication have no QR code and are added by address.
+- Support is read from `grant_types_supported` in the OAuth discovery document. Polling backs off on 429; Phoenix does not send `slow_down`.
+- `scan.tsx` accepts a `scanned` route parameter in development builds only, standing in for the camera on a simulator.
+
 ### 2026-12-07 - An Instance Can Require Face ID; The Lock Is A Native Modal Over The Whole App
 
 **Status:** Decision

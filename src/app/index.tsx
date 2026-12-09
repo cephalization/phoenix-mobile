@@ -209,6 +209,11 @@ function InstanceProjects({ instance }: { instance: PhoenixInstance }) {
     <EmptyState
       action={{ label: signingIn ? 'Signing in…' : 'Sign in', onPress: () => void signIn() }}
       message={`${instance.name} needs you to sign in again.`}
+      secondaryAction={{
+        label: 'Use a QR code',
+        onPress: () =>
+          router.push({ pathname: '/instances/scan', params: { instanceId: instance.id } }),
+      }}
       symbol={{ android: 'lock', ios: 'lock' }}
       title="Sign-in required"
     />

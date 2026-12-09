@@ -77,6 +77,7 @@ function credential(target: PhoenixInstance, overrides: Partial<Credential> = {}
     baseUrl: target.baseUrl,
     credentialKey: target.auth.credentialKey,
     allowInsecureTransport: target.auth.allowInsecureTransport,
+    resourceBound: true,
     ...overrides,
   };
 }

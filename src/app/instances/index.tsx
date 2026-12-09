@@ -249,6 +249,15 @@ function ActiveInstanceDetails({ instance }: { instance: PhoenixInstance }) {
               title={signingIn ? 'Signing in…' : 'Sign in again'}
               variant="flat"
             />
+            <RowSeparator inset={0} />
+            <ListRow
+              accessibilityHint="Opens the camera to scan the code Phoenix shows"
+              onPress={() =>
+                router.push({ pathname: '/instances/scan', params: { instanceId: instance.id } })
+              }
+              title="Sign in with a QR code"
+              variant="flat"
+            />
           </>
         ) : null}
         <RowSeparator inset={0} />

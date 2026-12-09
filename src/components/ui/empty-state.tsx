@@ -15,6 +15,7 @@ export function EmptyState({
   fill = true,
   loading = false,
   message,
+  secondaryAction,
   symbol,
   title,
 }: {
@@ -25,6 +26,8 @@ export function EmptyState({
   art?: ReactNode;
   loading?: boolean;
   action?: { label: string; onPress: () => void };
+  /** Another way to do the same thing, as a plain text button under the action. */
+  secondaryAction?: { label: string; onPress: () => void };
   /** Centres in the available space; false keeps it compact inside a list. */
   fill?: boolean;
 }) {
@@ -59,6 +62,16 @@ export function EmptyState({
           </Text>
         </MotionPressable>
       ) : null}
+      {secondaryAction ? (
+        <MotionPressable
+          accessibilityRole="button"
+          haptic="light"
+          onPress={secondaryAction.onPress}
+          style={styles.secondaryAction}
+        >
+          <Text style={[styles.actionLabel, { color: colors.text }]}>{secondaryAction.label}</Text>
+        </MotionPressable>
+      ) : null}
     </View>
   );
 }
@@ -74,6 +87,13 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     justifyContent: 'center',
     marginTop: 4,
+    minHeight: 48,
+    paddingHorizontal: 22,
+  },
+  secondaryAction: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: -8,
     minHeight: 48,
     paddingHorizontal: 22,
   },

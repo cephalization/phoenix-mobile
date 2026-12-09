@@ -20,11 +20,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { z } from 'zod';
 
 import { MotionPressable } from '@/components/motion-pressable';
+import { ListRow } from '@/components/ui/list-row';
 import { AppFonts, Fonts, Type, useAppColors } from '@/constants/theme';
 import { runOAuthLogin } from '@/features/auth/login';
 import {
   assertPhoenix19,
-  discoverOAuth,
+  discoverOAuthServer,
   probePhoenixAuth,
   registerOAuthClient,
 } from '@/features/auth/oauth';
@@ -123,7 +124,8 @@ export default function NewInstanceScreen() {
       assertPhoenix19(version);
 
       setConnectionStatus('authorizing');
-      const metadata = await discoverOAuth(baseUrl, values.allowInsecureOAuth);
+      const server = await discoverOAuthServer(baseUrl, values.allowInsecureOAuth);
+      const { metadata } = server;
 
       const existingAuth = instances.find(
         (item) => item.baseUrl === baseUrl && item.auth.type === 'oauth2',
@@ -145,7 +147,7 @@ export default function NewInstanceScreen() {
             ? pendingRegistration.clientId
             : null;
 
-      const clientId = reusableClientId ?? (await registerOAuthClient(metadata));
+      const clientId = reusableClientId ?? (await registerOAuthClient(metadata, server.qrSignIn));
 
       if (!reusableClientId) {
         if (!metadata.registrationEndpoint) {
@@ -222,6 +224,22 @@ export default function NewInstanceScreen() {
       style={[styles.screen, { backgroundColor: colors.background }]}
     >
       <View style={[styles.content, column, { paddingBottom: 24 + insets.bottom }]}>
+        <View style={[styles.scan, { borderColor: colors.separator }]}>
+          <ListRow
+            accessibilityHint="Opens the camera to scan the code Phoenix shows"
+            leading={
+              <SymbolView
+                name={{ android: 'qr_code_scanner', ios: 'qrcode.viewfinder' }}
+                size={22}
+                tintColor={colors.text}
+              />
+            }
+            onPress={() => router.push('/instances/scan')}
+            subtitle="In Phoenix: Profile, Account, Show QR code. Adds the server and signs you in."
+            title="Scan a sign-in QR code"
+            variant="flat"
+          />
+        </View>
         <Controller
           control={control}
           name="host"
@@ -392,6 +410,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   scrollContent: { flexGrow: 1 },
   content: { alignSelf: 'center', gap: 18, paddingTop: 16, width: '100%' },
+  scan: { borderBottomWidth: StyleSheet.hairlineWidth, marginHorizontal: -20 },
   field: { gap: 6 },
   input: {
     borderRadius: 12,

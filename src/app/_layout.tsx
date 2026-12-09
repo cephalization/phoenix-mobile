@@ -165,6 +165,7 @@ function AppNavigator({ columns, dark }: { columns: boolean; dark: boolean }) {
     { name: 'index', options: { headerShown: false } },
     { name: 'oauth/callback', options: { headerShown: false } },
     { name: 'instances/new', options: { ...formSheet(0.72), title: 'Add Instance' } },
+    { name: 'instances/scan', options: { ...formSheet(0.72), title: 'Scan Sign-In Code' } },
     { name: 'instances/index', options: { ...formSheet(0.58), title: 'Connections' } },
     { name: 'instances/[id]/pending', options: { ...formSheet(0.58), title: 'Waiting to upload' } },
     { name: 'instances/[id]/index', options: { headerShown: false } },

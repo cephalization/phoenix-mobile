@@ -71,6 +71,14 @@
       "expo-web-browser",
       "expo-background-task",
       [
+        "expo-camera",
+        {
+          "cameraPermission": "Phoenix Mobile uses the camera to scan the sign-in QR code that Phoenix shows.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
         "expo-notifications",
         {
           "enableRemoteNotifications": false

@@ -6,6 +6,7 @@ import { parseJsonValue } from '@/lib/json';
 import type { PhoenixInstance } from '@/types/instance';
 
 import {
+  DEVICE_CODE_GRANT,
   assertBearerRequestTarget,
   assertOAuthEndpointOrigins,
   assertOAuthInstanceBinding,
@@ -27,6 +28,12 @@ const credentialSchema = z.object({
   baseUrl: z.string().url(),
   credentialKey: z.string().min(1),
   allowInsecureTransport: z.boolean(),
+  /**
+   * Whether the grant names this deployment as its resource. A browser
+   * authorization does; a QR code sign-in does not, and Phoenix refuses a
+   * refresh that names a resource the grant was not issued for.
+   */
+  resourceBound: z.boolean().default(true),
 });
 
 const instanceSchema = z.object({
@@ -139,7 +146,7 @@ export async function exchangeOAuthCode(
     }
 
     try {
-      await storeCredential(instance, response);
+      await storeCredential(instance, response, true);
     } catch {
       markDeleted(key);
       await SecureStore.deleteItemAsync(key).catch(() => undefined);
@@ -150,6 +157,101 @@ export async function exchangeOAuthCode(
       );
     }
   });
+}
+
+const deviceCodeErrorSchema = z.object({ error: z.string() });
+
+/**
+ * Asks Phoenix once for the tokens of a QR code sign-in. `pending` until the
+ * user approves it in their browser and `slow_down` when Phoenix limits the
+ * asking; a denied or expired request throws. The grant replaces whatever
+ * `replaced`, the same connection before this sign-in, held.
+ */
+export async function exchangeDeviceCode(
+  instance: PhoenixInstance,
+  deviceCode: string,
+  replaced?: PhoenixInstance,
+): Promise<'pending' | 'signed_in' | 'slow_down'> {
+  if (instance.auth.type !== 'oauth2')
+    throw new PhoenixAuthError('OAuth login metadata is missing.', 'invalid_server');
+  assertOAuthInstanceBinding(instance);
+  const auth = instance.auth;
+  const key = auth.credentialKey;
+  assertOAuthEndpointOrigins(auth.issuer, [auth.tokenEndpoint], auth.allowInsecureTransport);
+  let response: Response;
+
+  try {
+    response = await fetch(auth.tokenEndpoint, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: DEVICE_CODE_GRANT,
+        client_id: auth.clientId,
+        device_code: deviceCode,
+      }),
+      redirect: 'error',
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch {
+    // An unanswered request is asked again; a lost approval then reads as expired.
+    return 'pending';
+  }
+
+  if (response.status === 429) return 'slow_down';
+
+  if (!response.ok) {
+    const failure = deviceCodeErrorSchema.safeParse(await response.json().catch(() => null));
+    const reason = failure.success ? failure.data.error : null;
+
+    if (reason === 'authorization_pending') return 'pending';
+
+    if (reason === 'slow_down') return 'slow_down';
+
+    throw new PhoenixAuthError(
+      reason === 'expired_token' || reason === 'access_denied'
+        ? 'The sign-in was denied or ran out of time. Show a new code in Phoenix and scan it again.'
+        : `Phoenix rejected the QR code sign-in with HTTP ${response.status}.`,
+      'login_required',
+    );
+  }
+
+  let tokens: TokenResponse;
+
+  try {
+    tokens = tokenResponseSchema.parse(await response.json());
+  } catch {
+    throw new PhoenixAuthError(
+      'Phoenix returned an invalid OAuth token response.',
+      'invalid_server',
+    );
+  }
+
+  await withCredentialOperation(key, async () => {
+    if (removals.has(key)) {
+      await revokeRefreshToken(instance, tokens.refresh_token).catch(() => undefined);
+      throw loginRequired();
+    }
+
+    const previous = replaced ? await readCredential(replaced, true).catch(() => null) : null;
+    generations.delete(key);
+
+    try {
+      await storeCredential(instance, tokens, false);
+    } catch {
+      markDeleted(key);
+      await SecureStore.deleteItemAsync(key).catch(() => undefined);
+      await revokeRefreshToken(instance, tokens.refresh_token).catch(() => undefined);
+      throw new PhoenixAuthError(
+        'Phoenix credentials could not be saved. Sign in again.',
+        'login_required',
+      );
+    }
+
+    if (replaced && previous)
+      await revokeRefreshToken(replaced, previous.refreshToken).catch(() => undefined);
+  });
+
+  return 'signed_in';
 }
 
 export async function getAuthorizationHeaders(
@@ -274,15 +376,14 @@ async function refreshCredential(
   let response: TokenResponse;
 
   try {
-    response = await postToken(
-      instance.auth.tokenEndpoint,
-      new URLSearchParams({
-        grant_type: 'refresh_token',
-        client_id: instance.auth.clientId,
-        refresh_token: latest.refreshToken,
-        resource: instance.auth.issuer,
-      }),
-    );
+    const body = new URLSearchParams({
+      grant_type: 'refresh_token',
+      client_id: instance.auth.clientId,
+      refresh_token: latest.refreshToken,
+    });
+
+    if (latest.resourceBound) body.set('resource', instance.auth.issuer);
+    response = await postToken(instance.auth.tokenEndpoint, body);
   } catch (error) {
     markDeleted(key);
     await SecureStore.deleteItemAsync(key).catch(() => undefined);
@@ -300,7 +401,7 @@ async function refreshCredential(
   }
 
   try {
-    await storeCredential(instance, response);
+    await storeCredential(instance, response, latest.resourceBound);
   } catch {
     markDeleted(key);
     await SecureStore.deleteItemAsync(key).catch(() => undefined);
@@ -383,7 +484,11 @@ async function readCredential(
   return parsed.data;
 }
 
-async function storeCredential(instance: PhoenixInstance, response: TokenResponse): Promise<void> {
+async function storeCredential(
+  instance: PhoenixInstance,
+  response: TokenResponse,
+  resourceBound: boolean,
+): Promise<void> {
   if (instance.auth.type !== 'oauth2') throw loginRequired();
   await SecureStore.setItemAsync(
     instance.auth.credentialKey,
@@ -399,6 +504,7 @@ async function storeCredential(instance: PhoenixInstance, response: TokenRespons
       baseUrl: instance.baseUrl,
       credentialKey: instance.auth.credentialKey,
       allowInsecureTransport: instance.auth.allowInsecureTransport,
+      resourceBound,
     } satisfies Credential),
   );
 }
